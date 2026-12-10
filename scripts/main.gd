@@ -1,0 +1,675 @@
+extends Node2D
+## Тайз, 2 тулаанч, HUD-ийг кодоор угсарна.
+
+const PixelFont := preload("res://scripts/pixel_font.gd")
+const FighterScript := preload("res://scripts/fighter.gd")
+const Controls := preload("res://scripts/controls.gd")
+const Cards := preload("res://scripts/cards.gd")
+const CardPick := preload("res://scripts/card_pick.gd")
+const Ai := preload("res://scripts/ai.gd")
+const Effects := preload("res://scripts/effects.gd")
+const Game := preload("res://scripts/game.gd")
+const RunReward := preload("res://scripts/run_reward.gd")
+const NetSession := preload("res://scripts/net_session.gd")
+const Tutorial := preload("res://scripts/tutorial.gd")
+const CardInfo := preload("res://scripts/card_info.gd")
+const CardGrid := preload("res://scripts/card_grid.gd")
+const ScoreOverlay := preload("res://scripts/score_overlay.gd")
+const Music := preload("res://scripts/music.gd")
+## Компьютерээр удирдах P2-ын оролтын товчлуурууд (controls.gd-ийн нэртэй адил).
+const AI_ACTIONS := ["left", "right", "jump", "down", "light", "heavy", "shield", "special"]
+## Дарах мөчид л ажилладаг товчлуурууд. AI эдгээрийг 2 frame дарж, дараа нь сулална (дахин дарахын тулд).
+## 2 frame: тулаанч дарсныг нэг frame хоцорч хардаг тул үсрэх + тусгай нь хамт дарагдсан байх ёстой.
+const AI_TAP_ACTIONS := ["jump", "light", "heavy", "special"]
+## Тулаан дууссаны дараа Enter / R дарж run-аа дуусгаад цэс рүү гарах хугацаа хүртэл хүлээнэ.
+const RUN_END_DELAY := 1.8
+
+const BLAST_RECT := Rect2(-250, -350, 1780, 1350)
+const SPAWNS := [Vector2(480, 380), Vector2(800, 380)]
+const MAIN_PLATFORM := Rect2(290, 540, 700, 40)
+const SIDE_PLATFORMS := [Rect2(360, 410, 180, 12), Rect2(740, 410, 180, 12)]
+const COLORS := [Color("e8593c"), Color("378add")]
+## Симуляцийн нэг frame (physics 60 Hz).
+const TICK := 1.0 / 60.0
+## Амь алдсанаас хөзрийн үе хүртэл (1 секунд).
+const RESPAWN_TICKS := 60
+## Платформын зургийн дээд гадаргуу мөргөлдөх хил дээр буухаар бага зэрэг дээш тавина.
+const PLATFORM_ART_LIFT := 3.0
+const HUD_ICON := 36.0
+## Жинлүүр: P1-ийн өгсөн − авсан damage. ±BALANCE_LIMIT хүрэхэд тэр тал үнэгүй сайжруулалт авна.
+const BALANCE_LIMIT := 30.0
+## Жинлүүрийн шагнал: цохилтыг түрүүлж буй тал damage-аасаа энэ хэмжээгээр эдгэрнэ (хамгийн үнэтэй хөзрийн зардал ч буурна).
+const BALANCE_HEAL := 5.0
+const BALANCE_BAR := Rect2(490, 30, 300, 14)
+const MESSAGE_TIME := 2.0
+
+var fighters: Array = []
+var hud_labels: Array = []
+var card_icons: Array = []
+var balance := 0.0
+var balance_bar: Control
+## false бол жинлүүр хөдөлдөггүй, шагнал олгогдохгүй (сургалтын эхний хэсэг).
+var balance_enabled := true
+## Жинлүүрийн шагнал олгогдсон үеийн гялбаа (харагдах зүйл, симуляцид нөлөөгүй).
+var balance_flash := 0.0
+var msg_label: Label
+## Зураг байхгүй бол өмнөх шиг энгийн тэгш өнцөгт зурна.
+var bg_tex: Texture2D = _load_tex("res://assets/stage/background.png")
+var main_platform_tex: Texture2D = _load_tex("res://assets/stage/main_platform.png")
+var side_platform_tex: Texture2D = _load_tex("res://assets/stage/side_platform.png")
+var game_over := false
+## Хөзрийн сугалалтын seed. Онлайнд хоёр тал ижил seed хэрэглэнэ.
+var match_seed: int = 0
+var rng := RandomNumberGenerator.new()
+## Хөзрийн үе (тоглоом зогссон үед ч ажиллана).
+var card_layer: CanvasLayer
+var ai: Ai
+var effects: Node2D
+## Roguelike горимд: энэ тулаан дахь run (scripts/run.gd). Бусад горимд null.
+var run = null
+var run_label: Label
+var net_label: Label
+## KO болох бүрд голд гарах оноо.
+var score_overlay: Control
+## Run дууссан (ялсан / ялагдсан) тул Enter дарвал цэс рүү гарна.
+var awaiting_exit := false
+## Roguelike-д дараагийн тулаан эхлэхэд (шагнал авсны дараа) ялгарна.
+signal run_advanced
+## Жинлүүрийн шагнал олгогдсон (тэнцвэрийн шалгалтад тоолно).
+signal balance_rewarded(winner)
+## AI_TAP_ACTIONS бүрийн дарсан frame (тал бүрт): 0 = суллагдсан, 1 = дарсан, 2 = барьж байна.
+var ai_tap_frames := [{}, {}]
+## Компьютерийн өмнөх frame-д шийдсэн оролт. Компьютер нэг frame хоцорч хэрэгждэг (хүний хариу үйлдэлтэй
+## ойролцоо, тэнцвэрийг үүгээр тохируулсан).
+var ai_prev_bits := [0, 0]
+## P1-ийг компьютер удирдах (тэнцвэрийн симуляцид). Ердийн тоглоомд null.
+var p1_ai: Ai
+## Тулаанчдын цохилтын дараалал (Fighter.hit_queue).
+var hit_queue: Array = []
+## Симуляцийн төлөв (rollback-д хадгалагдана):
+## frame: симуляц хийсэн frame-ийн тоо. respawn_timer: амь алдсанаас хөзрийн үе хүртэлх frame.
+## card_phase_due / game_over_due: sim_tick-ийн дараа хөзрийн үе / тоглоомын төгсгөл эхлэх ёстой.
+var frame := 0
+var respawn_timer := 0
+var card_phase_due := false
+var game_over_due := false
+## Онлайн тоглолт (scripts/net_session.gd). Бусад горимд null.
+var net = null
+## Сургалт (scripts/tutorial.gd). Бусад горимд null.
+var tutorial = null
+## Тал бүрийн оролтыг гаднаас өгөх (сургалтын хүүхэлдэй). null бол гар эсвэл компьютер.
+var input_hooks: Array = [null, null]
+## true бол амь алдахад хөзрийн үегүйгээр шууд дахин төрнө (сургалт).
+var auto_respawn := false
+
+
+func _ready() -> void:
+	PixelFont.font()
+	# paused нь reload_current_scene-ийн дараа ч хадгалагддаг тул эхэнд цэвэрлэнэ.
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	RenderingServer.set_default_clear_color(Color("1b1b24"))
+	Controls.setup()
+	_build_background()
+	_build_stage()
+	_build_fighters()
+	effects = Effects.new()
+	add_child(effects)
+	for f in fighters:
+		f.fx.connect(effects.on_fx)
+	_build_hud()
+	if Game.mode == Game.Mode.TUTORIAL:
+		tutorial = Tutorial.new()
+		add_child(tutorial)
+		tutorial.setup(self)
+	_center_ui()
+	get_viewport().size_changed.connect(_center_ui)
+	# Тулааны хөгжим (цэснээс эхэлсэн тоглолтод; тест, симуляцид алгасна)
+	if get_tree().current_scene == self and Effects.enabled:
+		var music := Music.new()
+		add_child(music)
+		music.play_random(Music.BATTLE)
+	# Тулааны өмнө хөзрөө сонгоно (цэснээс эхэлсэн тоглолтод; тестүүд main-ийг шууд үүсгэдэг тул алгасна)
+	if uses_card_pool() and tutorial == null and get_tree().current_scene == self:
+		if net != null:
+			net.start_draft()
+		else:
+			_draft()
+
+
+func _process(_delta: float) -> void:
+	for i in fighters.size():
+		var f = fighters[i]
+		hud_labels[i].text = "P%d  %d%%" % [f.player_id, int(round(f.damage))]
+		card_icons[i].queue_redraw()
+	balance_flash = maxf(balance_flash - _delta * 1.5, 0.0)
+	balance_bar.queue_redraw()
+	if net != null:
+		_update_net_label()
+	if Input.is_action_just_pressed("restart"):
+		if net != null:
+			if game_over or net.disconnected:
+				_to_menu()
+		elif tutorial != null:
+			if tutorial.finished:
+				_to_menu()
+		elif run == null:
+			get_tree().reload_current_scene()
+		elif awaiting_exit:
+			_to_menu()
+	if Input.is_action_just_pressed("ui_cancel") and get_tree().current_scene == self:
+		_to_menu()
+
+
+static func _load_tex(path: String) -> Texture2D:
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+func _draw() -> void:
+	if main_platform_tex:
+		draw_texture(main_platform_tex, MAIN_PLATFORM.position - Vector2(0, PLATFORM_ART_LIFT))
+	else:
+		draw_rect(MAIN_PLATFORM, Color("5f5e5a"))
+	for r in SIDE_PLATFORMS:
+		if side_platform_tex:
+			draw_texture(side_platform_tex, r.position - Vector2(0, PLATFORM_ART_LIFT))
+		else:
+			draw_rect(r, Color("888780"))
+
+
+## HUD: амь (дөрвөлжин), 3 хөзрийн зураг ба зардал, золиослолын тэмдэг. Дэлгэрэнгүйг Tab-аар.
+func _draw_card_icons(ctrl: Control, i: int) -> void:
+	var f = fighters[i]
+	var font := PixelFont.font()
+	if f.stocks < 99:
+		for k in maxi(f.stocks, 0):
+			ctrl.draw_rect(Rect2(k * 16, 0, 11, 11), f.body_color)
+			ctrl.draw_rect(Rect2(k * 16, 0, 11, 11), Color(0, 0, 0, 0.7), false, 1.0)
+	for s in Cards.Slot.size():
+		var c: Dictionary = f.slots[s]
+		var box := Rect2(s * (HUD_ICON + 8), 18, HUD_ICON, HUD_ICON)
+		ctrl.draw_rect(box.grow(2), Color(0, 0, 0, 0.55))
+		var art := Cards.art(c)
+		if art:
+			ctrl.draw_texture_rect(art, box, false)
+		ctrl.draw_string(font, Vector2(box.position.x, box.end.y + 18), "%d%%" % int(c.get("cost", 0)),
+			HORIZONTAL_ALIGNMENT_CENTER, HUD_ICON, PixelFont.SMALL, Color.WHITE)
+	# Золиослол: улаан = бэлэн, саарал нуман = хүлээж байна, алтан = хүчирхэгжсэн
+	var center := Vector2(3 * (HUD_ICON + 8) + 14, 18 + HUD_ICON / 2.0)
+	if f.empowered:
+		ctrl.draw_circle(center, 12.0, Color(1.0, 0.8, 0.3))
+	elif f.sacrifice_cooldown > 0.0:
+		ctrl.draw_arc(center, 11.0, 0.0, TAU, 24, Color(1, 1, 1, 0.25), 3.0)
+		var done: float = 1.0 - f.sacrifice_cooldown / FighterScript.SACRIFICE_COOLDOWN
+		ctrl.draw_arc(center, 11.0, -PI / 2.0, -PI / 2.0 + TAU * done, 24, Color(0.9, 0.2, 0.25, 0.7), 3.0)
+	else:
+		ctrl.draw_circle(center, 11.0, Color(0.9, 0.15, 0.2))
+	ctrl.draw_arc(center, 12.0, 0.0, TAU, 24, Color(0, 0, 0, 0.6), 1.5)
+
+
+## Фон: тусдаа давхаргад дэлгэцийг бүтэн дүүргэнэ (цонх 16:9-өөс өргөн / өндөр байсан ч ирмэг хоосон харагдахгүй).
+func _build_background() -> void:
+	if bg_tex == null:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = -10
+	add_child(layer)
+	var bg := TextureRect.new()
+	bg.texture = bg_tex
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(bg)
+
+
+## HUD ба дэлгэцүүд 1280×720-д зохиогдсон: цонх өөр харьцаатай бол голд байрлуулна.
+func _center_ui() -> void:
+	var extra := (get_viewport_rect().size - Vector2(1280, 720)) / 2.0
+	for layer in get_tree().get_nodes_in_group("centered_ui"):
+		layer.offset = extra.floor()
+
+
+func _build_stage() -> void:
+	_add_platform(MAIN_PLATFORM, false)
+	for r in SIDE_PLATFORMS:
+		_add_platform(r, true)
+
+
+func _add_platform(r: Rect2, one_way: bool) -> void:
+	var body := StaticBody2D.new()
+	body.position = r.position + r.size / 2.0
+	# 1-р давхарга = хатуу газар (бит 1), 3-р давхарга = дундуур буудаг платформ (бит 4)
+	body.collision_layer = 4 if one_way else 1
+	var shape := CollisionShape2D.new()
+	var rect := RectangleShape2D.new()
+	rect.size = r.size
+	shape.shape = rect
+	shape.one_way_collision = one_way
+	body.add_child(shape)
+	add_child(body)
+
+
+func _to_menu() -> void:
+	Game.run = null
+	if net != null:
+		net.close()
+		Game.net = null
+	get_tree().change_scene_to_file("res://menu.tscn")
+
+
+func _build_fighters() -> void:
+	run = Game.run if Game.mode == Game.Mode.RUN else null
+	var online: bool = Game.mode == Game.Mode.ONLINE and Game.net != null
+	if online:
+		match_seed = Game.net["seed"]
+	else:
+		match_seed = run.fight_seed() if run != null else randi()
+	rng.seed = match_seed
+	for i in 2:
+		var f = FighterScript.new()
+		f.player_id = i + 1
+		f.prefix = "p%d_" % (i + 1)
+		f.body_color = COLORS[i]
+		f.sprite_name = "p%d" % (i + 1)
+		f.facing = 1 if i == 0 else -1
+		f.blast_rect = BLAST_RECT
+		f.ledge_rect = MAIN_PLATFORM
+		f.position = SPAWNS[i]
+		if Game.mode == Game.Mode.TUTORIAL:
+			Tutorial.give_cards(f, i)
+		elif run != null and i == 0:
+			run.apply_to(f)
+		elif run != null:
+			run.prepare_opponent(f, rng)
+			f.stocks = run.current()["stocks"]
+		else:
+			Cards.deal(f, rng)
+		f.damage = f.start_damage
+		f.hit_queue = hit_queue
+		add_child(f)
+		f.died.connect(_on_fighter_died)
+		f.damaged.connect(_on_fighter_damaged)
+		fighters.append(f)
+	for f in fighters:
+		f.opponents = fighters.filter(func(o): return o != f)
+	if online:
+		net = NetSession.new(self, Game.net["transport"], Game.net["side"])
+		net.auto_pick = Game.net.get("auto_pick", false)
+	elif Game.mode != Game.Mode.TWO_PLAYER and Game.mode != Game.Mode.TUTORIAL:
+		ai = Ai.new("p2_", match_seed + 1)
+		if run != null:
+			ai.difficulty = run.current()["difficulty"]
+
+
+func _physics_process(_delta: float) -> void:
+	if net != null:
+		net.update()
+		return
+	sim_tick([_local_input(0), _local_input(1)])
+	_handle_events()
+
+
+## Нэг frame-ийн симуляц: цохилт, тулаанчид, амь алдсаны дараах хүлээлт. Оролт нь BTN_* битүүд.
+## Rollback-ийн үед нэг physics frame дотор олон удаа дуудагдана.
+func sim_tick(inputs: Array) -> void:
+	frame += 1
+	FighterScript.resolve_hits(hit_queue)
+	for i in fighters.size():
+		fighters[i].set_input(inputs[i])
+	for f in fighters:
+		f.sim_step(TICK)
+	if respawn_timer > 0:
+		respawn_timer -= 1
+		if respawn_timer == 0 and not game_over_due:
+			card_phase_due = true
+
+
+## sim_tick-ийн дараа: тоглоомын төгсгөл эсвэл хөзрийн үе (нэг компьютерийн горим).
+func _handle_events() -> void:
+	if game_over_due and not game_over:
+		_end_game()
+	elif card_phase_due and not game_over:
+		card_phase_due = false
+		if auto_respawn:
+			for o in fighters.filter(func(o): return o.state == FighterScript.State.DEAD):
+				o.respawn(SPAWNS[o.player_id - 1] + Vector2(0, -120))
+		else:
+			_card_phase()
+
+
+## Тухайн талын оролт: компьютер эсвэл гар. Компьютерийн «дарах» товчийг 2 frame барьж дараа нь сулална.
+func _local_input(side: int) -> int:
+	if game_over:
+		return 0
+	var f = fighters[side]
+	if input_hooks[side] != null:
+		return input_hooks[side].call()
+	var brain: Ai = p1_ai if side == 0 else ai
+	if brain == null:
+		return FighterScript.read_local("p%d_" % (side + 1))
+	var want: Array = []
+	if not game_over and f.state != FighterScript.State.DEAD:
+		want = brain.think(f, fighters[1 - side], MAIN_PLATFORM, TICK)
+	var taps: Dictionary = ai_tap_frames[side]
+	var bits := 0
+	for a in AI_ACTIONS:
+		var on := false
+		if AI_TAP_ACTIONS.has(a):
+			var age: int = taps.get(a, 0)
+			if age == 1:
+				taps[a] = 2
+				on = true
+			elif age == 0 and want.has(a):
+				taps[a] = 1
+				on = true
+			else:
+				taps[a] = 0
+		else:
+			on = want.has(a)
+		if on:
+			bits |= FighterScript.BUTTONS[a]
+	# Хүч цуглуулах үед тусгай товчийг барьсаар байна
+	if want.has("special_hold"):
+		bits |= FighterScript.BTN_SPECIAL
+	# Өмнөх үсрэлтийн барьсан товч санамсаргүй «үсрэх + тусгай» (дээш нүүдэл) болгохгүй
+	if want.has("special") and not want.has("jump"):
+		bits &= ~FighterScript.BTN_JUMP
+	var delayed: int = ai_prev_bits[side]
+	ai_prev_bits[side] = bits
+	return delayed
+
+
+## Rollback: симуляцид нөлөөлөх бүх төлөв.
+func save_state() -> Dictionary:
+	return {
+		"frame": frame, "balance": balance, "rng": rng.state, "respawn": respawn_timer,
+		"card_phase": card_phase_due, "game_over": game_over_due,
+		"hits": hit_queue.map(func(h): return [h[0].player_id, h[1].player_id, h[2]]),
+		"fighters": fighters.map(func(f): return f.save_state()),
+	}
+
+
+func load_state(st: Dictionary) -> void:
+	frame = st["frame"]
+	balance = st["balance"]
+	rng.state = st["rng"]
+	respawn_timer = st["respawn"]
+	card_phase_due = st["card_phase"]
+	game_over_due = st["game_over"]
+	hit_queue.clear()
+	for h in st["hits"]:
+		hit_queue.append([fighters[h[0] - 1], fighters[h[1] - 1], h[2]])
+	for i in fighters.size():
+		fighters[i].load_state(st["fighters"][i])
+
+
+func _update_net_label() -> void:
+	var text := "Онлайн · та P%d" % (net.side + 1)
+	if net.disconnected:
+		text = "Холболт тасарлаа. Enter: цэс"
+	elif net.desync_frame >= 0:
+		text += " · ЗӨРӨЛТ (desync) frame %d" % net.desync_frame
+	net_label.text = text
+
+
+## Хоёр компьютерийн төлөв ижил эсэхийг шалгах тоо.
+func checksum() -> int:
+	return hash(save_state())
+
+
+## Фоны зураг дээр уншигдахуйц болгох хар хүрээ.
+static func _outline(l: Label) -> void:
+	l.add_theme_constant_override("outline_size", 5)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	layer.add_to_group("centered_ui")
+	add_child(layer)
+	for i in 2:
+		var l := Label.new()
+		l.position = Vector2(40 + i * 820, 24)
+		l.add_theme_font_size_override("font_size", PixelFont.MEDIUM)
+		_outline(l)
+		layer.add_child(l)
+		hud_labels.append(l)
+		var icons := Control.new()
+		icons.position = Vector2(40 + i * 820, 64)
+		icons.draw.connect(_draw_card_icons.bind(icons, i))
+		layer.add_child(icons)
+		card_icons.append(icons)
+	msg_label = Label.new()
+	msg_label.position = Vector2(0, 240)
+	msg_label.size = Vector2(1280, 80)
+	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg_label.add_theme_font_size_override("font_size", PixelFont.LARGE)
+	_outline(msg_label)
+	layer.add_child(msg_label)
+	balance_bar = Control.new()
+	balance_bar.draw.connect(_draw_balance)
+	layer.add_child(balance_bar)
+	score_overlay = ScoreOverlay.new()
+	layer.add_child(score_overlay)
+	card_layer = CanvasLayer.new()
+	card_layer.add_to_group("centered_ui")
+	card_layer.layer = 10
+	card_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(card_layer)
+	if run != null:
+		run_label = Label.new()
+		run_label.position = Vector2(0, 84)
+		run_label.size = Vector2(1280, 30)
+		run_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		run_label.add_theme_font_size_override("font_size", PixelFont.SMALL)
+		run_label.text = "Тулаан %d / %d   ·   %s" % [run.stage + 1, run.STAGES.size(), run.current()["name"]]
+		_outline(run_label)
+		layer.add_child(run_label)
+	if net != null:
+		net_label = Label.new()
+		net_label.position = Vector2(0, 84)
+		net_label.size = Vector2(1280, 30)
+		net_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		net_label.add_theme_font_size_override("font_size", PixelFont.SMALL)
+		_outline(net_label)
+		layer.add_child(net_label)
+	var info_layer := CanvasLayer.new()
+	info_layer.add_to_group("centered_ui")
+	info_layer.layer = 12
+	add_child(info_layer)
+	var info := CardInfo.new()
+	info_layer.add_child(info)
+	info.setup(fighters)
+
+
+func _on_fighter_damaged(victim, attacker, amount: float) -> void:
+	if attacker == victim:
+		return
+	if not balance_enabled:
+		balance = 0.0
+		return
+	balance += amount if attacker == fighters[0] else -amount
+	if absf(balance) < BALANCE_LIMIT:
+		return
+	var winner = fighters[0] if balance > 0.0 else fighters[1]
+	balance = 0.0
+	var card: Dictionary = winner.upgrade_card()
+	winner.damage = maxf(winner.damage - BALANCE_HEAL, 0.0)
+	balance_rewarded.emit(winner)
+	if not FighterScript.silent:
+		effects.on_fx("balance", Vector2(640, 37), 0.0, 1.0)
+		balance_flash = 1.0
+		var text := "P%d жинлүүр! Damage −%d%%" % [winner.player_id, int(BALANCE_HEAL)]
+		if not card.is_empty():
+			text += "  ·  %s зардал −%d%%" % [Cards.display_name(card), FighterScript.UPGRADE_DISCOUNT]
+		_show_message(text)
+
+
+## Ялагчийн анимаци: баярлах үсрэлт, камер, конфетти, удаан хөдөлгөөн (онлайнаас бусад), бичиг томоос жижиг болно.
+func _victory(winner) -> void:
+	# Ялагч тайзны гадна нисч эсвэл дахин төрөхийг хүлээж байж болно: тайзан дээр зогсоож баярлуулна (damage хэвээр)
+	var dmg: float = winner.damage
+	var x := clampf(winner.global_position.x, MAIN_PLATFORM.position.x + 60.0, MAIN_PLATFORM.end.x - 60.0)
+	winner.respawn(Vector2(x, MAIN_PLATFORM.position.y - FighterScript.HURT_SIZE.y / 2.0 - 1.0))
+	winner.damage = dmg
+	winner.invuln = 0.0
+	winner.celebrate()
+	effects.victory(winner.global_position, winner.body_color, net == null)
+	msg_label.text = "P%d ЯЛЛАА!" % winner.player_id
+	msg_label.pivot_offset = msg_label.size / 2.0
+	msg_label.scale = Vector2(2.2, 2.2)
+	msg_label.add_theme_color_override("font_color", winner.body_color.lightened(0.35))
+	var tween := create_tween()
+	tween.set_ignore_time_scale(true)
+	tween.tween_property(msg_label, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _show_message(text: String) -> void:
+	if game_over:
+		return
+	msg_label.text = text
+	await get_tree().create_timer(MESSAGE_TIME).timeout
+	if not game_over and msg_label.text == text:
+		msg_label.text = ""
+
+
+## Жинлүүр: голоос P1 тал руу (зүүн) эсвэл P2 тал руу (баруун) хазайна.
+func _draw_balance() -> void:
+	var r := BALANCE_BAR
+	var font := PixelFont.font()
+	var t := clampf(balance / BALANCE_LIMIT, -1.0, 1.0)
+	var near := absf(t) >= 0.7
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
+	balance_bar.draw_string(font, Vector2(r.position.x, r.position.y - 6), "Жинлүүр",
+		HORIZONTAL_ALIGNMENT_CENTER, r.size.x, PixelFont.SMALL, Color(1, 1, 1, 0.8))
+	balance_bar.draw_rect(r.grow(2), Color(0, 0, 0, 0.6))
+	var mid := r.get_center().x
+	var fill_w := absf(t) * r.size.x / 2.0
+	var fill := Rect2(mid - fill_w, r.position.y, fill_w, r.size.y) if t > 0.0 \
+		else Rect2(mid, r.position.y, fill_w, r.size.y)
+	var color: Color = COLORS[0] if t > 0.0 else COLORS[1]
+	if balance_flash > 0.0:
+		color = color.lerp(Color(1.0, 0.85, 0.3), balance_flash)
+	balance_bar.draw_rect(fill, color)
+	balance_bar.draw_line(Vector2(mid, r.position.y - 3), Vector2(mid, r.end.y + 3), Color.WHITE, 2.0)
+	# Хоёр захад шагналын босго
+	for edge in [r.position.x, r.end.x]:
+		balance_bar.draw_line(Vector2(edge, r.position.y - 4), Vector2(edge, r.end.y + 4), Color(1.0, 0.85, 0.3), 3.0)
+	if near:
+		balance_bar.draw_rect(r.grow(3), Color(1.0, 0.85, 0.3, 0.4 + 0.5 * pulse), false, 2.0)
+	balance_bar.draw_string(font, Vector2(r.position.x - 48, r.end.y), "P1", HORIZONTAL_ALIGNMENT_RIGHT, 40, PixelFont.SMALL, COLORS[0])
+	balance_bar.draw_string(font, Vector2(r.end.x + 8, r.end.y), "P2", HORIZONTAL_ALIGNMENT_LEFT, 40, PixelFont.SMALL, COLORS[1])
+	var status := ""
+	var status_color := Color(1, 1, 1, 0.6)
+	if absf(balance) >= 1.0:
+		var lead := 1 if balance > 0.0 else 2
+		status = "P%d +%d/%d" % [lead, int(absf(balance)), int(BALANCE_LIMIT)]
+		status_color = COLORS[lead - 1].lightened(0.3)
+	if near:
+		status += "  шагнал ойр!"
+		status_color = Color(1.0, 0.85, 0.3, 0.7 + 0.3 * pulse)
+	balance_bar.draw_string(font, Vector2(r.position.x, r.end.y + 20), status, HORIZONTAL_ALIGNMENT_CENTER, r.size.x,
+		PixelFont.SMALL, status_color)
+
+
+## Симуляцийн нэг хэсэг: frame-ээр тоолно (rollback-д бодит цагийн timer ашиглахгүй).
+func _on_fighter_died(f) -> void:
+	if game_over_due:
+		return
+	# Оноо (сүүлийн амь бол ялалтын анимаци гарна, сургалтын хязгааргүй амьд харуулахгүй)
+	if f.stocks > 0 and f.stocks < 99 and not FighterScript.silent:
+		score_overlay.show_score(fighters, fighters.find(f))
+	if f.stocks <= 0:
+		game_over_due = true
+		return
+	# Хүлээх хугацаанд нөгөө нь бас унавал нэг хөзрийн үед хамт орно.
+	if respawn_timer == 0 and not card_phase_due:
+		respawn_timer = RESPAWN_TICKS
+
+
+## AI-тай, 2 тоглогч, онлайн, сургалт: бүх хөзрөөс сонгоно (card_grid.gd). Roguelike: гарын хөзрөөс (card_pick.gd).
+func uses_card_pool() -> bool:
+	return Game.mode in [Game.Mode.VERSUS_AI, Game.Mode.TWO_PLAYER, Game.Mode.ONLINE, Game.Mode.TUTORIAL]
+
+
+func new_picker() -> Control:
+	return CardGrid.new() if uses_card_pool() else CardPick.new()
+
+
+## Тулааны өмнө: хоёр тал дурын 3 хөзрийг дурын сувагт тавина.
+func _draft() -> void:
+	get_tree().paused = true
+	var grid := CardGrid.new()
+	card_layer.add_child(grid)
+	grid.start(fighters, [], rng, 1 if ai else -1, -1, true)
+	await grid.finished
+	get_tree().paused = false
+
+
+## Хөзрийн үе: тоглоомыг зогсоож хоёр тал сонгоно, дараа нь амь алдсан тал дахин төрнө.
+func _card_phase() -> void:
+	var losers := fighters.filter(func(o): return o.state == FighterScript.State.DEAD)
+	get_tree().paused = true
+	var picker := new_picker()
+	card_layer.add_child(picker)
+	picker.start(fighters, losers, rng, 1 if ai else -1)
+	await picker.finished
+	get_tree().paused = false
+	for o in losers:
+		o.respawn(SPAWNS[o.player_id - 1] + Vector2(0, -120))
+
+
+func _end_game() -> void:
+	game_over = true
+	var winner = null
+	for f in fighters:
+		if f.stocks > 0:
+			winner = f
+	if winner != null:
+		_victory(winner)
+	if tutorial != null:
+		tutorial.on_game_over(winner)
+		return
+	if run != null:
+		_run_after_fight(winner)
+		return
+	if winner == null:
+		msg_label.text = "Тэнцлээ!"
+	else:
+		msg_label.text = "P%d ЯЛЛАА!" % winner.player_id
+
+
+## Roguelike: тулааны дараа. Ялбал хөзрөө хадгалж шагнал сонгоод дараагийн тулаан руу, ялагдвал run дуусна.
+func _run_after_fight(winner) -> void:
+	if winner == null:
+		msg_label.text = "Тэнцлээ. Дахин тулна"
+		await get_tree().create_timer(RUN_END_DELAY).timeout
+		_next_fight()
+		return
+	var player_won: bool = winner == fighters[0]
+	if player_won:
+		run.capture(fighters[0])
+	run.finish_fight(player_won)
+	if player_won and not run.finished:
+		msg_label.text = "Ялалт!"
+	elif player_won:
+		msg_label.text = "RUN ЯЛАЛТ! Та босс ялав (%d/%d)\nEnter: цэс" % [run.wins, run.STAGES.size()]
+	else:
+		msg_label.text = "Run дууслаа. %d тулаан ялсан\nEnter: цэс" % run.wins
+	if run.finished:
+		await get_tree().create_timer(RUN_END_DELAY).timeout
+		awaiting_exit = true
+		return
+	await get_tree().create_timer(RUN_END_DELAY).timeout
+	var reward := RunReward.new()
+	card_layer.add_child(reward)
+	reward.start(run, rng)
+	await reward.finished
+	_next_fight()
+
+
+func _next_fight() -> void:
+	run_advanced.emit()
+	if get_tree().current_scene == self:
+		get_tree().reload_current_scene()

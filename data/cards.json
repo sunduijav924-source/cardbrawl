@@ -1,0 +1,343 @@
+{
+	"sigils": {
+		"double": {
+			"name": "Хоёр дахин",
+			"desc": "Нүүдэл 2 удаа гарна"
+		},
+		"airborne": {
+			"name": "Агаарт",
+			"desc": "Агаарт ашиглаж болно"
+		},
+		"heavy": {
+			"name": "Хүчтэй шидэлт",
+			"desc": "Шидэлт x1.4"
+		},
+		"guard_break": {
+			"name": "Хаалт эвдэнэ",
+			"desc": "Хаалтыг эвдэж мэдээ алдуулна"
+		},
+		"quick": {
+			"name": "Хурдан",
+			"desc": "Бэлтгэл хугацаа хагас"
+		},
+		"thorns": {
+			"name": "Өргөс",
+			"desc": "Чамайг цохисон хүн 2% авна"
+		},
+		"armor": {
+			"name": "Хуяг",
+			"desc": "Нүүдлийн үед шидэгдэхгүй"
+		},
+		"fury": {
+			"name": "Уур хилэн",
+			"desc": "Damage ×1.3"
+		},
+		"revenge": {
+			"name": "Өшөө",
+			"desc": "Амжилттай бултвал дараагийн цохилт ×1.5"
+		},
+		"poison": {
+			"name": "Хор",
+			"desc": "Цохиулсан хүн 3с турш хордож 6% damage авна"
+		}
+	},
+	"moves": {
+		"bear_swipe": {
+			"startup": 0.22,
+			"active": 0.1,
+			"recovery": 0.45,
+			"damage": 20.0,
+			"base_kb": 480.0,
+			"kb_scale": 8.5,
+			"angle": -40.0,
+			"size": [
+				96.0,
+				64.0
+			],
+			"offset": [
+				56.0,
+				-4.0
+			],
+			"desc": "Барьж хүч цуглуул (1с хүртэл, хүч ×2), удаан ч хамгийн хүчтэй",
+			"kind": "charge",
+			"max_charge": 1.0
+		},
+		"falcon_dive": {
+			"startup": 0.12,
+			"active": 0.3,
+			"recovery": 0.24,
+			"damage": 10.0,
+			"base_kb": 320.0,
+			"kb_scale": 5.0,
+			"angle": 75.0,
+			"size": [
+				56.0,
+				50.0
+			],
+			"offset": [
+				20.0,
+				16.0
+			],
+			"vel": [
+				380.0,
+				700.0
+			],
+			"sustain": true,
+			"desc": "Агаараас доош шумбаж, дайсныг доош нь цохиж унагаана"
+		},
+		"bull_charge": {
+			"startup": 0.16,
+			"active": 0.32,
+			"recovery": 0.34,
+			"damage": 7.0,
+			"base_kb": 300.0,
+			"kb_scale": 5.0,
+			"angle": -30.0,
+			"size": [
+				48.0,
+				60.0
+			],
+			"offset": [
+				30.0,
+				0.0
+			],
+			"vel": [
+				620.0,
+				0.0
+			],
+			"sustain": true,
+			"desc": "Хуягт давхилт: давхиж байхдаа шидэгдэхгүй, хаалт эвдэнэ",
+			"armor": true
+		},
+		"rabbit_hop": {
+			"startup": 0.07,
+			"active": 0.16,
+			"recovery": 0.2,
+			"damage": 4.0,
+			"base_kb": 220.0,
+			"kb_scale": 3.0,
+			"angle": -80.0,
+			"size": [
+				50.0,
+				40.0
+			],
+			"offset": [
+				0.0,
+				-40.0
+			],
+			"vel": [
+				140.0,
+				-1000.0
+			],
+			"desc": "Хамгийн өндөр өргөж, агаарын үсрэлтийг сэргээнэ",
+			"refresh_jump": true
+		},
+		"deer_antler": {
+			"startup": 0.14,
+			"active": 0.1,
+			"recovery": 0.36,
+			"damage": 12.0,
+			"base_kb": 460.0,
+			"kb_scale": 7.5,
+			"angle": -88.0,
+			"size": [
+				70.0,
+				70.0
+			],
+			"offset": [
+				30.0,
+				-40.0
+			],
+			"vel": [
+				240.0,
+				-200.0
+			],
+			"desc": "Урагш алхаж эвэрээр дээш хүчтэй шиднэ (дээш сувагт өндөр үсэрнэ)",
+			"up_vel": [
+				60.0,
+				-860.0
+			]
+		},
+		"fox_flurry": {
+			"startup": 0.0,
+			"active": 0.3,
+			"recovery": 0.35,
+			"damage": 0.0,
+			"base_kb": 0.0,
+			"kb_scale": 0.0,
+			"angle": 0.0,
+			"size": [
+				0.0,
+				0.0
+			],
+			"offset": [
+				0.0,
+				0.0
+			],
+			"desc": "Бултах: 0.3с дотор цохиулбал бултаж ард нь гараад дайсныг ухаан алдуулна",
+			"kind": "counter"
+		},
+		"wolf_pounce": {
+			"startup": 0.1,
+			"active": 0.4,
+			"recovery": 0.3,
+			"damage": 8.0,
+			"base_kb": 300.0,
+			"kb_scale": 5.0,
+			"angle": -15.0,
+			"size": [
+				64.0,
+				50.0
+			],
+			"offset": [
+				26.0,
+				6.0
+			],
+			"vel": [
+				620.0,
+				-380.0
+			],
+			"desc": "Урагш үсэрч дайрна: дайсныг газар унагаана (дээш сувагт өндөр үсэрнэ)",
+			"up_vel": [
+				300.0,
+				-760.0
+			]
+		},
+		"snake_bite": {
+			"startup": 0.08,
+			"active": 0.08,
+			"recovery": 0.26,
+			"damage": 5.0,
+			"base_kb": 220.0,
+			"kb_scale": 4.0,
+			"angle": -20.0,
+			"size": [
+				130.0,
+				24.0
+			],
+			"offset": [
+				75.0,
+				0.0
+			],
+			"vel": [
+				300.0,
+				0.0
+			],
+			"desc": "Хол хурдан хазаж хордуулна"
+		},
+		"turtle_shell": {
+			"kind": "shell",
+			"startup": 0.04,
+			"active": 0.8,
+			"recovery": 0.25,
+			"damage": 0.0,
+			"base_kb": 0.0,
+			"kb_scale": 0.0,
+			"angle": 0.0,
+			"size": [
+				0.0,
+				0.0
+			],
+			"offset": [
+				0.0,
+				0.0
+			],
+			"desc": "Хясаанд нуугдана: 0.8с юу ч нэвтрэхгүй, цохисон хүн ухарна"
+		},
+		"hedgehog_roll": {
+			"startup": 0.1,
+			"active": 0.4,
+			"recovery": 0.3,
+			"damage": 7.0,
+			"base_kb": 260.0,
+			"kb_scale": 4.5,
+			"angle": -30.0,
+			"size": [
+				70.0,
+				56.0
+			],
+			"offset": [
+				10.0,
+				4.0
+			],
+			"vel": [
+				380.0,
+				0.0
+			],
+			"sustain": true,
+			"desc": "Өргөстэй бөмбөлөг болж урагш өнхөрнө"
+		}
+	},
+	"cards": {
+		"wolf": {
+			"name": "Чоно",
+			"slot": "up",
+			"move": "wolf_pounce",
+			"cost": 11,
+			"sigil": "double"
+		},
+		"bear": {
+			"name": "Баавгай",
+			"slot": "side",
+			"move": "bear_swipe",
+			"cost": 10,
+			"sigil": "fury"
+		},
+		"falcon": {
+			"name": "Шонхор",
+			"slot": "neutral",
+			"move": "falcon_dive",
+			"cost": 3,
+			"sigil": "airborne"
+		},
+		"snake": {
+			"name": "Могой",
+			"slot": "side",
+			"move": "snake_bite",
+			"cost": 8,
+			"sigil": "poison"
+		},
+		"bull": {
+			"name": "Бух",
+			"slot": "side",
+			"move": "bull_charge",
+			"cost": 20,
+			"sigil": "guard_break"
+		},
+		"rabbit": {
+			"name": "Туулай",
+			"slot": "up",
+			"move": "rabbit_hop",
+			"cost": 14,
+			"sigil": "quick"
+		},
+		"hedgehog": {
+			"name": "Зараа",
+			"slot": "neutral",
+			"move": "hedgehog_roll",
+			"cost": 13,
+			"sigil": "thorns"
+		},
+		"turtle": {
+			"name": "Яст мэлхий",
+			"slot": "neutral",
+			"move": "turtle_shell",
+			"cost": 4,
+			"sigil": "armor"
+		},
+		"deer": {
+			"name": "Буга",
+			"slot": "up",
+			"move": "deer_antler",
+			"cost": 6,
+			"sigil": "heavy"
+		},
+		"fox": {
+			"name": "Үнэг",
+			"slot": "neutral",
+			"move": "fox_flurry",
+			"cost": 3,
+			"sigil": "revenge"
+		}
+	}
+}

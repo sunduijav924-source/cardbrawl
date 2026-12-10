@@ -1,0 +1,4 @@
+unifont.otf — GNU Unifont 18.0.02
+Эх сурвалж: https://unifoundry.com/unifont/ (https://unifoundry.com/pub/unifont/unifont-18.0.02/font-builds/)
+Лиценз: SIL Open Font License 1.1 (OFL-1.1). Тоглоомд үнэгүй ашиглаж, хамт түгээж болно.
+Фонтыг тусад нь зарж болохгүй. Лицензийн бүтэн текст: https://openfontlicense.org/open-font-license-official-text/

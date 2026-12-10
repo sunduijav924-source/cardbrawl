@@ -1,0 +1,110 @@
+extends RefCounted
+## Компьютерийн өрсөлдөгч. Дистанц, өндөр, өөрийн төлөвөөр шийдэж, тоглогчийн
+## товчлууруудыг дуурайна. think() нь нэг frame-д дарах товчлуурын жагсаалт буцаана.
+
+const Fighter := preload("res://scripts/fighter.gd")
+const Cards := preload("res://scripts/cards.gd")
+
+const REACH := 80.0
+const SHIELD_RANGE := 130.0
+const ATTACK_GAP := 0.45
+const SPECIAL_CHANCE := 0.45
+const HEAVY_CHANCE := 0.4
+## Cards.Slot.UP
+const UP_SLOT := 2
+## Тайзны түвшнээс доор байхад ирмэгээс хэр гадна хүлээх вэ.
+const EDGE_MARGIN := 30.0
+
+var prefix: String
+var rng := RandomNumberGenerator.new()
+var cooldown := 0.0
+## 1.0 = энгийн AI. Бага бол удаан, хаалтыг хааяа л хийнэ. Их бол хурдан, байнга хаалт хийнэ.
+var difficulty := 1.0
+var opp_was_attacking := false
+var will_shield := true
+## Хүч цуглуулах хөзрийн (charge) тусгай товчийг барих үлдсэн хугацаа.
+var hold_timer := 0.0
+
+
+func _init(p: String, seed_value: int) -> void:
+	prefix = p
+	rng.seed = seed_value
+
+
+func think(me, opp, platform: Rect2, delta: float) -> Array:
+	cooldown = maxf(cooldown - delta, 0.0)
+	if hold_timer > 0.0:
+		hold_timer -= delta
+		if me.state == Fighter.State.ATTACK:
+			return ["special_hold"]
+		hold_timer = 0.0
+	var want: Array = []
+	# Өрсөлдөгч довтолж эхлэх бүрд хаалт хийх эсэхээ нэг удаа шийднэ
+	var opp_attacking: bool = opp.state == Fighter.State.ATTACK
+	if opp_attacking and not opp_was_attacking:
+		will_shield = rng.randf() < difficulty
+	opp_was_attacking = opp_attacking
+	var to_opp: Vector2 = opp.global_position - me.global_position
+	var dir := signf(to_opp.x)
+	var dist := absf(to_opp.x)
+	var dy: float = opp.global_position.y - me.global_position.y
+
+	# 1. Тайзнаас гарсан бол буцаж ороход чиглэнэ
+	var off_stage: bool = me.global_position.x < platform.position.x \
+		or me.global_position.x > platform.end.x \
+		or me.global_position.y > platform.position.y + 20.0
+	if off_stage:
+		# Тайзны түвшнээс доор бол ирмэгийн гадна талд байж дээш гарна (доор нь орвол гацна).
+		var left_side: bool = me.global_position.x < platform.get_center().x
+		var target_x := platform.get_center().x
+		# global_position нь биеийн төв тул хөлийг тооцно
+		var feet: float = me.global_position.y + Fighter.HURT_SIZE.y / 2.0
+		if feet > platform.position.y - 4.0:
+			target_x = platform.position.x - EDGE_MARGIN if left_side else platform.end.x + EDGE_MARGIN
+		var back: float = target_x - me.global_position.x
+		if absf(back) > 8.0:
+			want.append("right" if back > 0.0 else "left")
+		# Үсрэлтийг тайзны түвшнээс доош унах хүртэл хадгална (эрт ашиглавал доор нь гацна)
+		if me.velocity.y > 0.0 and me.jumps_left > 0 and feet > platform.position.y - 40.0:
+			want.append("jump")
+		elif me.velocity.y > 0.0 and me.jumps_left == 0 and me.state == Fighter.State.NORMAL \
+				and not me.air_up_used and not me.slots[UP_SLOT].is_empty():
+			# Үсрэлт дууссан: үсрэх + тусгай = дээш нүүдэл (агаарт үргэлж болно)
+			want.append("jump")
+			want.append("special")
+		return want
+
+	# 2. Ойрын өрсөлдөгч довтолж байвал хамгаална
+	if opp.state == Fighter.State.ATTACK and will_shield and dist < SHIELD_RANGE and me.is_on_floor():
+		want.append("shield")
+		return want
+
+	# 3. Өндөрт үсрэх / доош буух
+	if dy < -80.0 and me.is_on_floor():
+		want.append("jump")
+	if dy > 60.0 and me.is_on_floor():
+		want.append("down")
+
+	# 4. Ойрхон бол довтлох (товчийг нэг frame дарна, cooldown-ээр давтахгүй)
+	if dist < REACH and absf(dy) < 60.0 and cooldown <= 0.0 and me.state == Fighter.State.NORMAL:
+		if dir != 0.0:
+			want.append("right" if dir > 0.0 else "left")
+		want.append(_pick_attack(me))
+		cooldown = ATTACK_GAP / maxf(difficulty, 0.3)
+		return want
+
+	# 5. Ойртох
+	if dist > REACH * 0.8 and dir != 0.0:
+		want.append("right" if dir > 0.0 else "left")
+	return want
+
+
+func _pick_attack(me) -> String:
+	var has_special: bool = me.slots.any(func(c): return not c.is_empty())
+	if has_special and rng.randf() < SPECIAL_CHANCE * (0.5 + 0.5 * minf(difficulty, 1.0)):
+		# Ойрын довтолгоонд хажуу сувгийг ашиглана: хүч цуглуулах хөзөр бол хэсэг барина
+		var side: Dictionary = me.slots[1]
+		if not side.is_empty() and Cards.MOVES[side["move"]].get("kind", "") == "charge":
+			hold_timer = rng.randf_range(0.2, 0.9)
+		return "special"
+	return "heavy" if rng.randf() < HEAVY_CHANCE else "light"
