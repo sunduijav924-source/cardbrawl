@@ -3,6 +3,7 @@ extends RefCounted
 ## Тулаан бүрийн дараа шагнал: шинэ хөзөр эсвэл сайжруулалт.
 
 const Cards := preload("res://scripts/cards.gd")
+const Game := preload("res://scripts/game.gd")
 
 ## difficulty: AI-ын чадвар (1.0 = энгийн AI), stocks: AI-ын амь. Сүүлийнх нь босс.
 const STAGES := [
@@ -14,10 +15,6 @@ const STAGES := [
 	{"name": "БОСС: Сарны ноён", "difficulty": 1.2, "stocks": 3, "boss": true},
 ]
 const REWARD_CARDS := 3
-## Сайжруулалтын шагнал: хамгийн үнэтэй хөзрийн зардал хэдээр буурах вэ.
-const UPGRADE_DISCOUNT := 5
-## Босс хөзөр бүрт нэмэлт sigil авч, зардал нь энэ хэмжээгээр нэмэгдэнэ.
-const BOSS_COST_BONUS := 2
 
 var seed_value: int = 0
 var stage: int = 0
@@ -27,6 +24,27 @@ var won: bool = false
 ## Дараагийн тулаанд авч явах хөзрүүд (Dictionary-ууд, үе шаттай).
 var slots: Array = []
 var hand: Array = []
+## Run-ы эхэнд хөзрийн дэлгэцээр 3 хөзөр ба төрхөө сонгосон эсэх. Төрх нь бүх тулаанд хадгалагдана.
+var drafted: bool = false
+var skin: int = 0
+
+
+## Хадгалахад (Game.save_journey): ConfigFile-д шууд бичигдэх энгийн өгөгдөл.
+func to_dict() -> Dictionary:
+	return {"seed": seed_value, "stage": stage, "wins": wins, "slots": slots.duplicate(true), "hand": hand.duplicate(true),
+		"drafted": drafted, "skin": skin}
+
+
+static func from_dict(d: Dictionary) -> RefCounted:
+	var r = load("res://scripts/run.gd").new()
+	r.seed_value = int(d["seed"])
+	r.stage = int(d["stage"])
+	r.wins = int(d["wins"])
+	r.slots = Array(d["slots"]).duplicate(true)
+	r.hand = Array(d["hand"]).duplicate(true)
+	r.drafted = bool(d.get("drafted", false))
+	r.skin = int(d.get("skin", 0))
+	return r
 
 
 static func start(seed_value_: int) -> RefCounted:
@@ -54,8 +72,9 @@ func fight_seed() -> int:
 	return seed_value * 31 + stage * 1009 + 7
 
 
-## Тоглогчийн хөзрүүдийг тулаанчид өгнө.
+## Тоглогчийн хөзрүүд, төрхийг тулаанчид өгнө.
 func apply_to(f) -> void:
+	f.set_skin(skin)
 	for i in Cards.Slot.size():
 		f.set_slot(i, slots[i].duplicate(true))
 	f.hand = hand.map(func(c): return c.duplicate(true))
@@ -63,32 +82,34 @@ func apply_to(f) -> void:
 
 ## Тулаанчийн (өөрчлөгдсөн, жинлүүрээр сайжирсан) хөзрүүдийг хадгална.
 func capture(f) -> void:
+	skin = f.skin
 	slots = f.slots.map(func(c): return c.duplicate(true))
 	hand = f.hand.map(func(c): return c.duplicate(true))
 
 
-## Өрсөлдөгчийн deck: тулаан бүрт өөр. Босс хөзөр бүрт нэмэлт sigil авна.
+## Өрсөлдөгчийн deck: тулаан бүрт өөр.
 func prepare_opponent(f, rng: RandomNumberGenerator) -> void:
 	Cards.deal(f, rng)
-	if not is_boss():
-		return
-	var sigils: Array = Cards.SIGILS.keys()
-	sigils.sort()
-	for i in Cards.Slot.size():
-		var c: Dictionary = f.slots[i]
-		var options := sigils.filter(func(s): return s != c["sigil"])
-		c["extra_sigil"] = options[rng.randi_range(0, options.size() - 1)]
-		c["cost"] = int(c["cost"]) + BOSS_COST_BONUS
-		f.set_slot(i, c)
+	# Босс нэг онцгой хөзөртэй (үндсэн сувагтаа)
+	if is_boss():
+		var specials: Array = Cards.specials()
+		var id: String = specials[rng.randi_range(0, specials.size() - 1)]
+		f.set_slot(Cards.CARDS[id]["slot"], Cards.card(id))
 
 
 ## Шагналын сонголтууд: эзэмшээгүй хөзөр + сайжруулалт ({"upgrade": true}).
 func offer_rewards(rng: RandomNumberGenerator) -> Array:
 	var owned: Array = (slots + hand).map(func(c): return c["id"])
-	var ids: Array = Cards.CARDS.keys().filter(func(id): return not owned.has(id))
-	ids.sort()
+	var fits := func(id): return not owned.has(id)
+	var ids: Array = Cards.pool().filter(fits)
 	var out: Array = []
-	for i in mini(REWARD_CARDS, ids.size()):
+	# Шат бүрд нэг онцгой хөзөр (нээгээгүйг нь түрүүлж)
+	var specials: Array = Cards.specials().filter(fits)
+	var fresh: Array = specials.filter(func(id): return not Game.unlocked_specials().has(id))
+	var pick_from: Array = fresh if not fresh.is_empty() else specials
+	if not pick_from.is_empty():
+		out.append(Cards.card(pick_from[rng.randi_range(0, pick_from.size() - 1)]))
+	for i in mini(REWARD_CARDS - out.size(), ids.size()):
 		var j := rng.randi_range(0, ids.size() - 1)
 		out.append(Cards.card(ids[j]))
 		ids.remove_at(j)
@@ -111,9 +132,10 @@ func take_reward(option: Dictionary) -> void:
 		var t := upgrade_target()
 		if t >= 0:
 			var c: Dictionary = slots[t]
-			c["cost"] = maxi(int(c["cost"]) - UPGRADE_DISCOUNT, 0)
 			c["upgrades"] = int(c.get("upgrades", 0)) + 1
 		return
+	if Cards.is_special(option):
+		Game.unlock_special(option["id"])
 	# Шинэ хөзөр: өөрийн төрлийн суваг руу орж, хуучин нь гарт буцна
 	var slot: int = option["slot"]
 	hand.append(slots[slot])

@@ -1,14 +1,15 @@
 extends SceneTree
 ## Тэнцвэрийн автомат тест: AI vs AI олон тулаан ажиллуулж статистик хэвлэнэ.
-## godot --headless --fixed-fps 60 --path . -s tests/balance_sim.gd -- [тулааны тоо] [seed] [зардлын үржвэр]
+## godot --headless --fixed-fps 60 --path . -s tests/balance_sim.gd -- [тулааны тоо] [seed] [зардлын үржвэр] [онцгой хөзрийн магадлал]
+## Онцгой хөзрийн магадлал > 0 бол тал бүр тэр магадлалаар нэг онцгой хөзрийг үндсэн сувагтаа авна (тэнцвэр шалгах).
 ## Үр дүнг `tests/balance_report.txt`-д мөн бичнэ.
 
 const Cards := preload("res://scripts/cards.gd")
 const Ai := preload("res://scripts/ai.gd")
 const FighterScript := preload("res://scripts/fighter.gd")
 
-const AI_ACTIONS := ["left", "right", "jump", "down", "light", "heavy", "shield", "special"]
-const AI_TAP_ACTIONS := ["jump", "light", "heavy", "special"]
+const AI_ACTIONS := ["left", "right", "jump", "down", "heavy", "shield", "special"]
+const AI_TAP_ACTIONS := ["jump", "heavy", "special"]
 ## Нэг тулааны дээд хугацаа (тоглоомын секунд). Хэтэрвэл амь, damage-ээр шийднэ.
 const MATCH_TIME_LIMIT := 240.0
 const TIME_SCALE := 1.0
@@ -16,6 +17,7 @@ const Effects := preload("res://scripts/effects.gd")
 
 var matches := 200
 var base_seed := 1
+var special_rate := 0.0
 
 # статистик
 var wins := [0, 0]
@@ -50,6 +52,8 @@ func _run() -> void:
 		base_seed = int(args[1])
 	if args.size() > 2:
 		Cards.cost_scale = float(args[2])
+	if args.size() > 3:
+		special_rate = float(args[3])
 	Effects.enabled = false
 	Engine.time_scale = TIME_SCALE
 	Engine.max_physics_steps_per_frame = 64
@@ -68,6 +72,18 @@ func _play(seed_value: int) -> void:
 	# Хоёр талыг компьютер удирдана
 	main.p1_ai = Ai.new("p1_", main.match_seed + 2)
 	main.ai = Ai.new("p2_", main.match_seed + 1)
+	if special_rate > 0.0:
+		var srng := RandomNumberGenerator.new()
+		srng.seed = seed_value
+		for f in fighters:
+			if srng.randf() >= special_rate:
+				continue
+			var fits: Array = Cards.specials()
+			if not fits.is_empty():
+				var id: String = fits[srng.randi_range(0, fits.size() - 1)]
+				f.set_slot(Cards.CARDS[id]["slot"], Cards.card(id))
+		for f in fighters:
+			f.damage = f.start_damage
 	var init_cards: Array = []
 	var init_start: Array = []
 	for f in fighters:

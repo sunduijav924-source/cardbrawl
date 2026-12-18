@@ -2,6 +2,9 @@ extends Node2D
 ## Тулааны мэдрэмж: цохилтын гэрэл, тоос, цагираг, дэлгэцийн чичиргээ, дуу.
 ## Fighter-ийн `fx` дохиог хүлээн авна. Зөвхөн харагдах/сонсогдох зүйл, тоглоомын логикт нөлөөлөхгүй.
 
+const PixelFont := preload("res://scripts/pixel_font.gd")
+const CardSpirit := preload("res://scripts/card_spirit.gd")
+const Cards := preload("res://scripts/cards.gd")
 const SFX_DIR := "res://assets/sfx/"
 ## audio/ хавтасны дуунууд. segments: файл дотор хэд хэдэн дуу байвал эхлэх цэгүүд (санамсаргүй нэгийг),
 ## length: хэдэн секунд тоглуулах (0 = бүтэн). Энд байхгүй нэр нь assets/sfx/<нэр>.wav-аас (байвал) уншина.
@@ -12,7 +15,7 @@ const AUDIO := {
 	"jump": {"path": "res://audio/jumpsound.mp3"},
 	"swing": {"path": "res://audio/swordswishsound.mp3"},
 }
-const SFX_NAMES := ["hit_light", "hit_heavy", "block", "break", "swing", "jump", "land", "ko", "sacrifice", "balance", "select"]
+const SFX_NAMES := ["hit_light", "hit_heavy", "block", "break", "swing", "jump", "land", "ko", "balance", "select"]
 const PLAYER_COUNT := 8
 const SHAKE_DECAY := 14.0
 const MAX_SHAKE := 18.0
@@ -23,6 +26,7 @@ const CENTER := Vector2(640, 360)
 static var enabled := true
 
 var parts: Array = []
+var spirits := {}
 var shake := 0.0
 var camera: Camera2D
 var rng := RandomNumberGenerator.new()
@@ -64,6 +68,45 @@ func _ready() -> void:
 		players.append(p)
 
 
+func watch_fighter(f) -> void:
+	if not enabled:
+		return
+	f.fx.connect(on_fx)
+	var spirit := CardSpirit.new(f)
+	spirits[f] = spirit
+	add_child(spirit)
+	f.skill_used.connect(_on_skill_used)
+	f.skill_impact.connect(_on_skill_impact.bind(spirit))
+
+
+func _on_skill_used(f, card: Dictionary) -> void:
+	var pos: Vector2 = f.global_position + Vector2(0, -70)
+	pos = pos.clamp(Vector2(90, 60), Vector2(1190, 640))
+	skill_text(Cards.display_name(card), pos, Cards.role_color(card), spirits[f])
+
+
+func _on_skill_impact(card: Dictionary, pos: Vector2, dir: int, spirit: CardSpirit) -> void:
+	var id: String = card.get("id", "")
+	if not enabled or not CardSpirit.SPIRITS.has(id):
+		return
+	var color: Color = CardSpirit.SPIRITS[id][1]
+	if spirit.id == id:
+		spirit.flash = 1.0
+	match id:
+		"turtle", "spikeshell", "fox":
+			_ring(pos, 68.0, 0.24, color)
+			_sparks(pos, 0.0, 10, 320.0, color)
+		"bear", "mammoth", "wolf", "griffin", "falcon":
+			var angle := deg_to_rad(float(Cards.MOVES[card["move"]]["angle"]))
+			var axis := Vector2(cos(angle) * dir, sin(angle))
+			for i in range(-1, 2):
+				parts.append({"kind": "claw", "pos": pos + axis.orthogonal() * i * 12.0, "vel": axis * 90.0,
+					"life": 0.2, "max": 0.2, "drag": 4.0, "color": color})
+		_:
+			_ring(pos, 48.0, 0.22, color)
+			_sparks(pos, dir, 8, 460.0, color)
+
+
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	for p in stop_at.keys():
@@ -92,7 +135,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## kind: hit, block, break, swing, jump, land, ko, sacrifice, balance.
+## kind: hit, block, break, swing, jump, land, ko, balance, stun (уур хилэн), thorns (өргөс), slam (газар мөргөлт).
 ## dir: цохилтын чиглэл (+1 баруун, -1 зүүн, 0 бүх тийш). strength: 0..1.
 func on_fx(kind: String, pos: Vector2, dir: float, strength: float, color: Color = Color(1.0, 0.92, 0.55)) -> void:
 	if not enabled:
@@ -129,13 +172,24 @@ func on_fx(kind: String, pos: Vector2, dir: float, strength: float, color: Color
 			_ring(p, 90.0, 0.35, Color(1, 1, 1))
 			shake += 14.0
 			_play("ko")
-		"sacrifice":
-			_ring(pos, 70.0, 0.4, Color(0.9, 0.2, 0.25))
-			_sparks(pos, 0.0, 14, 300.0, Color(0.9, 0.2, 0.25))
-			_play("sacrifice")
 		"balance":
 			_ring(pos, 120.0, 0.5, Color(1.0, 0.85, 0.3))
 			_play("balance")
+		"stun":
+			# Толгой дээр эргэлдэх одод
+			for i in 4:
+				var life := 0.7
+				parts.append({"kind": "star", "pos": pos, "vel": Vector2.ZERO, "life": life, "max": life, "drag": 0.0,
+					"size": 5.0, "color": color, "spin": TAU * i / 4.0})
+			_ring(pos, 22.0, 0.3, color)
+		"thorns":
+			_sparks(pos, dir, 8, 260.0, color)
+			shake += 2.0
+		"slam":
+			_dust(pos, 12, 200.0)
+			_ring(pos, 70.0, 0.35, color)
+			shake += 8.0
+			_play("hit_heavy", 0.7)
 
 
 ## Ялалт: камер ялагч руу ойртож, конфетти бууна. slow_motion бол 0.8 секунд удаашруулна.
@@ -162,6 +216,14 @@ func _confetti(pos: Vector2) -> void:
 	parts.append({"kind": "confetti", "pos": pos, "vel": Vector2(rng.randf_range(-80.0, 80.0), rng.randf_range(0.0, 120.0)),
 		"life": life, "max": life, "drag": 0.6, "size": rng.randf_range(4.0, 8.0), "spin": rng.randf_range(0.0, TAU),
 		"color": confetti_colors[rng.randi_range(0, confetti_colors.size() - 1)]})
+
+
+## Тусгай нүүдэл хийхэд хөзрийн нэр тулаанчийн дээр гарч, дээшлээд алга болно.
+func skill_text(text: String, pos: Vector2, color: Color, spirit: CardSpirit = null) -> void:
+	if not enabled:
+		return
+	parts.append({"kind": "text", "pos": pos, "vel": Vector2.ZERO, "life": 0.9, "max": 0.9, "drag": 0.0,
+		"size": 0.0, "color": color, "text": text, "spirit": spirit, "card": spirit.id if spirit else null})
 
 
 func play_sound(name: String) -> void:
@@ -217,12 +279,31 @@ func _draw() -> void:
 		var t: float = p["life"] / p["max"]
 		var c: Color = p["color"]
 		match p["kind"]:
+			"claw":
+				var axis: Vector2 = p["vel"].normalized()
+				var mid: Vector2 = p["pos"]
+				draw_line(mid - axis * 52.0 * t, mid + axis * 44.0, Color(c, t), 8.0 * t)
+				draw_line(mid - axis * 40.0 * t, mid + axis * 38.0, Color(Color.WHITE, t), 3.0 * t)
 			"spark":
 				var v: Vector2 = p["vel"]
 				if v.length() > 1.0:
 					draw_line(p["pos"], p["pos"] - v.normalized() * p["size"] * t, Color(c, t), 2.0 + 3.0 * t)
 			"dust":
 				draw_circle(p["pos"], p["size"] * (1.0 + (1.0 - t) * 1.2), Color(c, 0.45 * t))
+			"star":
+				var ang: float = p["spin"] + (1.0 - t) * TAU * 1.5
+				var sp: Vector2 = p["pos"] + Vector2(cos(ang) * 20.0, sin(ang) * 7.0)
+				draw_circle(sp, p["size"], Color(c, minf(t * 2.0, 1.0)))
+			"text":
+				var font := PixelFont.font()
+				var spirit: CardSpirit = p["spirit"]
+				if spirit and spirit.visible:
+					if spirit.id != p["card"]:
+						continue
+					p["pos"] = spirit.label_position()
+				var tp: Vector2 = p["pos"] + Vector2(-100, -(1.0 - t) * 24.0)
+				draw_string(font, tp + Vector2(2, 2), p["text"], HORIZONTAL_ALIGNMENT_CENTER, 200, PixelFont.SMALL, Color(0, 0, 0, 0.7 * minf(t * 3.0, 1.0)))
+				draw_string(font, tp, p["text"], HORIZONTAL_ALIGNMENT_CENTER, 200, PixelFont.SMALL, Color(c, minf(t * 3.0, 1.0)))
 			"confetti":
 				# Эргэлдэх цаас: өргөн нь sin-ээр өөрчлөгдөнө
 				var w: float = p["size"] * absf(sin(p["spin"]))

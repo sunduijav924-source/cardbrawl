@@ -1,7 +1,8 @@
 extends Control
-## Тулаан дундаа Tab барихад гарах хөзрийн дэлгэрэнгүй: хоёр талын 3 суваг, нүүдэл, sigil, зардал, эхлэх damage.
+## Тулаан дундаа Tab барихад гарах хөзрийн дэлгэрэнгүй: хоёр талын 3 суваг, нүүдэл, sigil, хувь, дайсны эхлэх damage.
 
 const Cards := preload("res://scripts/cards.gd")
+const CardEffects := preload("res://scripts/card_effects.gd")
 const PixelFont := preload("res://scripts/pixel_font.gd")
 
 const COLUMN_X := [50.0, 670.0]
@@ -57,14 +58,16 @@ func _draw_fighter(f, x: float, font: Font) -> void:
 			var width := x + rect.size.x - 12 - text_x
 			draw_string(font, Vector2(text_x, y + 26), "%s   ·   %d%%" % [Cards.display_name(c), c["cost"]],
 				HORIZONTAL_ALIGNMENT_LEFT, width, PixelFont.SMALL, Color.WHITE)
-			draw_string(font, Vector2(text_x, y + 48), "%s (%s)" % [Cards.SLOT_NAMES[s], Cards.slot_input(s)],
-				HORIZONTAL_ALIGNMENT_LEFT, width, PixelFont.SMALL, Color("ffc659"))
+			draw_string(font, Vector2(text_x, y + 48), "%s   ·   %s, cooldown %.1fс" % [Cards.slot_input(s),
+				Cards.role_name(c), CardEffects.cooldown(c)], HORIZONTAL_ALIGNMENT_LEFT, width, PixelFont.SMALL, Cards.role_color(c).lightened(0.3))
 			draw_string(font, Vector2(text_x, y + 70), "Нүүдэл: %s" % Cards.move_desc(c),
 				HORIZONTAL_ALIGNMENT_LEFT, width, PixelFont.SMALL, Color(1, 1, 1, 0.85))
 			for k in sigil_lines.size():
 				draw_string(font, Vector2(text_x, y + 92 + k * 20), "Sigil: %s" % sigil_lines[k],
 					HORIZONTAL_ALIGNMENT_LEFT, width, PixelFont.SMALL, Color(1, 1, 1, 0.7))
 		y += ROW_H
-	var total := int(f.start_damage)
-	draw_string(font, Vector2(x, y + 22), "Эхлэх damage: %d%%  (амь бүр ийм %%-аар эхэлнэ)" % total,
-		HORIZONTAL_ALIGNMENT_LEFT, 560, PixelFont.SMALL, Color("ff8a6e") if total >= 30 else Color("8fd694"))
+	draw_string(font, Vector2(x, y + 22), "Нийт %d%%: таны амь бүр ийм damage-тай эхэлнэ (дайсны «Унагах»-д гарна)" % int(f.card_cost),
+		HORIZONTAL_ALIGNMENT_LEFT, 560, PixelFont.SMALL, Color("8fd694"))
+	var foe = f.opponents[0] if not f.opponents.is_empty() else f
+	draw_string(font, Vector2(x, y + 44), "Таны унагах хувь (дайсны damage): %d%%" % int(round(foe.damage)),
+		HORIZONTAL_ALIGNMENT_LEFT, 560, PixelFont.SMALL, Color("ff8a6e"))

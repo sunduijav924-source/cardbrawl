@@ -1,5 +1,7 @@
 extends VBoxContainer
-## Онлайн тоглоомын холболт: Host нь хүлээнэ, Join нь IP-ээр холбогдоно.
+## Онлайн тоглоомын холболт: Host нь хүлээнэ, Join нь өрөөний код (эсвэл IP)-оор холбогдоно.
+## Интернэтээр: Host нь UPnP-ээр router-т порт нээж (thread дээр), гадаад IP-гаа олоод өрөөний код болгоно.
+## Router UPnP зөвшөөрөхгүй эсвэл CGNAT бол VPN (Tailscale, Radmin VPN)-ий хаягийн код ашиглана.
 ## Холбогдсоны дараа: Join → ["hello", хувилбар, өгөгдлийн hash], Host → ["start", seed] эсвэл ["reject", шалтгаан].
 ## Хоёр тал ижил seed-ээр main.tscn-г ONLINE горимд эхлүүлнэ (Host = P1, Join = P2).
 
@@ -14,6 +16,15 @@ var hosting := false
 var status: Label
 var ip_edit: LineEdit
 var connect_button: Button
+var upnp_thread: Thread
+## UPnP-ийн үр дүн (thread-ээс): {"ok": bool, "ip": гадаад IP, "upnp": UPNP}
+var upnp_result := {}
+var upnp_mapped: UPNP
+## Өрөөний кодын үсэг (андуурагдах 0/O, 1/I хасагдсан, 32 тэмдэгт).
+const CODE_CHARS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+const UPNP_LEASE := 7200
+## false бол router-т UPnP-ээр порт нээх оролдлого хийхгүй (дотоод сүлжээний туршилт: tests/diag_lan.gd).
+static var use_upnp := true
 
 
 func setup(host: bool) -> void:
@@ -26,8 +37,8 @@ func setup(host: bool) -> void:
 	add_child(title)
 	if not host:
 		ip_edit = LineEdit.new()
-		ip_edit.text = "127.0.0.1"
-		ip_edit.placeholder_text = "Host-ийн IP хаяг"
+		ip_edit.text = ""
+		ip_edit.placeholder_text = "Өрөөний код (жишээ K7QM-2XPA) эсвэл IP"
 		ip_edit.custom_minimum_size = Vector2(360, 44)
 		ip_edit.add_theme_font_size_override("font_size", PixelFont.SMALL)
 		add_child(ip_edit)
@@ -42,7 +53,7 @@ func setup(host: bool) -> void:
 		_host()
 	else:
 		ip_edit.grab_focus()
-		status.text = "Host-ийн IP-г оруулна уу. Порт %d (UDP)." % Game.DEFAULT_PORT
+		status.text = "Найзынхаа илгээсэн өрөөний кодыг (эсвэл IP-г) оруулна уу."
 
 
 func _button(text: String, action: Callable) -> Button:
@@ -62,15 +73,115 @@ func _host() -> void:
 		status.text = "Порт %d нээж чадсангүй (алдаа %d). Өөр програм ашиглаж байж магадгүй." % [Game.DEFAULT_PORT, err]
 		peer = null
 		return
-	status.text = "Өрсөлдөгчийг хүлээж байна...\nТаны IP: %s   Порт %d (UDP)\nИнтернэтээр бол router дээр port forward эсвэл VPN (Tailscale г.м.) хэрэгтэй." % [_local_ips(), Game.DEFAULT_PORT]
+	status.text = "Өрсөлдөгчийг хүлээж байна...\n" + _local_text() + "\n\nИнтернэтийн код хайж байна (router-т порт нээж байна)..."
+	if not use_upnp:
+		_upnp_done({"ok": false, "ip": "", "upnp": null})
+		return
+	upnp_thread = Thread.new()
+	upnp_thread.start(_upnp_open.bind(Game.DEFAULT_PORT))
+
+
+## Thread дээр: router-ийг олж UDP порт нээгээд гадаад IP-г авна (хэдэн секунд блоклодог).
+func _upnp_open(port: int) -> void:
+	var upnp := UPNP.new()
+	var result := {"ok": false, "ip": "", "upnp": upnp}
+	if upnp.discover(2000, 2) == UPNP.UPNP_RESULT_SUCCESS and upnp.get_gateway() != null and upnp.get_gateway().is_valid_gateway():
+		# Тоглолтын үеэр нээлттэй байх ёстой тул 2 цагийн хугацаатай (router дэмжихгүй бол хугацаагүй)
+		var mapped := upnp.add_port_mapping(port, port, "CardBrawl", "UDP", UPNP_LEASE) == UPNP.UPNP_RESULT_SUCCESS \
+			or upnp.add_port_mapping(port, port, "CardBrawl", "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS
+		var ip := upnp.query_external_address()
+		result = {"ok": mapped and ip != "", "ip": ip, "upnp": upnp if mapped else null}
+	call_deferred("_upnp_done", result)
+
+
+func _upnp_done(result: Dictionary) -> void:
+	upnp_result = result
+	if upnp_thread != null:
+		upnp_thread.wait_to_finish()
+		upnp_thread = null
+	if result.get("upnp") != null:
+		upnp_mapped = result["upnp"]
+	if peer == null or not hosting:
+		return
+	# Нэг Wi-Fi / дотоод сүлжээний код эхэнд (хамгийн найдвартай), интернэтийнх дараа нь
+	var text := "Өрсөлдөгчийг хүлээж байна...\n" + _local_text() + "\n\n"
+	var ip: String = result.get("ip", "")
+	if result.get("ok", false) and not is_private_ip(ip):
+		text += "Интернэтийн код:  %s\n(найздаа илгээ)\n" % encode_code(ip, Game.DEFAULT_PORT)
+	elif ip != "" and is_private_ip(ip):
+		text += "Таны интернэт үйлчилгээ шууд холболт зөвшөөрөхгүй (CGNAT).\nTailscale эсвэл Radmin VPN суулгаад доорх VPN кодыг ашиглаарай.\n"
+	else:
+		text += "Интернэтээр: router автоматаар порт нээсэнгүй (UPnP унтраалттай).\nRouter-т UDP %d порт нээх, эсвэл Tailscale / Radmin VPN ашиглаарай.\n" % Game.DEFAULT_PORT
+	status.text = text
+
+
+## Нэг сүлжээ / VPN-ий хаягийн кодууд.
+func _local_text() -> String:
+	var lines: Array = []
+	for ip in _local_ip_list():
+		var kind := "VPN" if ip.begins_with("100.") or ip.begins_with("26.") or ip.begins_with("25.") else "Нэг Wi-Fi"
+		lines.append("%s код:  %s" % [kind, encode_code(ip, Game.DEFAULT_PORT)])
+	return "\n".join(lines)
+
+
+## IPv4 + порт → «XXXX-XXXX-XX» код (6 байт = 48 бит → 10 тэмдэгт, 32-тын тоолол). Анхдагч порт бол сүүлийн 2 тэмдэгт хасагдана.
+static func encode_code(ip: String, port: int) -> String:
+	var parts := ip.split(".")
+	if parts.size() != 4:
+		return ip
+	var n: int = 0
+	for p in parts:
+		n = (n << 8) | (int(p) & 255)
+	var with_port: bool = port != Game.DEFAULT_PORT
+	if with_port:
+		n = (n << 16) | (port & 0xFFFF)
+	var digits := 10 if with_port else 7
+	var out := ""
+	for i in digits:
+		out = CODE_CHARS[n & 31] + out
+		n >>= 5
+	return out.substr(0, 4) + "-" + out.substr(4)
+
+
+## Код эсвэл IP → [ip, порт]. Буруу бол [].
+static func decode_code(text: String) -> Array:
+	var t := text.strip_edges().to_upper().replace("-", "").replace(" ", "")
+	if t.count(".") == 3:
+		return [text.strip_edges(), Game.DEFAULT_PORT]
+	if t.length() != 7 and t.length() != 10:
+		return []
+	var n: int = 0
+	for ch in t:
+		var v := CODE_CHARS.find(ch)
+		if v < 0:
+			return []
+		n = (n << 5) | v
+	var port := Game.DEFAULT_PORT
+	if t.length() == 10:
+		port = n & 0xFFFF
+		n >>= 16
+	var ip := "%d.%d.%d.%d" % [(n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]
+	return [ip, port]
+
+
+## Дотоод / CGNAT хаяг (интернэтээс шууд хүрэхгүй).
+static func is_private_ip(ip: String) -> bool:
+	var p := ip.split(".")
+	if p.size() != 4:
+		return true
+	var a := int(p[0])
+	var b := int(p[1])
+	return a == 10 or a == 127 or (a == 192 and b == 168) or (a == 172 and b >= 16 and b <= 31) or (a == 100 and b >= 64 and b <= 127)
 
 
 func _join() -> void:
-	var ip := ip_edit.text.strip_edges()
-	if ip.is_empty():
+	var target := decode_code(ip_edit.text)
+	if target.is_empty():
+		status.text = "Код буруу байна. Жишээ: K7QM-2XPA (эсвэл 192.168.1.5 гэх мэт IP)."
 		return
+	var ip: String = target[0]
 	peer = ENetMultiplayerPeer.new()
-	var err := peer.create_client(ip, Game.DEFAULT_PORT)
+	var err := peer.create_client(ip, target[1])
 	if err != OK:
 		status.text = "Холбогдож чадсангүй (алдаа %d)." % err
 		peer = null
@@ -85,7 +196,7 @@ func _process(_delta: float) -> void:
 		return
 	peer.poll()
 	if not hosting and peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
-		status.text = "Холбогдож чадсангүй. IP, порт, firewall-ыг шалгана уу."
+		status.text = "Холбогдож чадсангүй. Код зөв эсэх, найзын тоглоом «тоглоом үүсгэх» дээр хүлээж байгаа эсэхийг шалгана уу."
 		peer = null
 		connect_button.disabled = false
 		return
@@ -117,6 +228,10 @@ func _send(msg: Array) -> void:
 
 
 func _start(side: int, seed_value: int) -> void:
+	# Нээсэн порт тоглолтын үеэр хэрэгтэй тул хаахгүй (UPNP_LEASE-ийн дараа өөрөө хаагдана)
+	if upnp_thread != null:
+		upnp_thread.wait_to_finish()
+		upnp_thread = null
 	Game.mode = Game.Mode.ONLINE
 	Game.run = null
 	Game.net = {"transport": Transport.ENet.new(peer), "side": side, "seed": seed_value}
@@ -128,6 +243,7 @@ func _cancel() -> void:
 	if peer != null:
 		peer.close()
 		peer = null
+	_close_upnp()
 	closed.emit()
 	queue_free()
 
@@ -136,10 +252,18 @@ static func _data_hash() -> int:
 	return FileAccess.get_file_as_string("res://data/cards.json").hash()
 
 
-static func _local_ips() -> String:
+## Router-т нээсэн портыг хаана (лоббиос гарах, тоглолт эхлэх үед).
+func _close_upnp() -> void:
+	if upnp_thread != null:
+		upnp_thread.wait_to_finish()
+		upnp_thread = null
+	if upnp_mapped != null:
+		upnp_mapped.delete_port_mapping(Game.DEFAULT_PORT, "UDP")
+		upnp_mapped = null
+
+
+## Гэрийн сүлжээ ба VPN (Tailscale 100.x, Radmin 26.x/25.x) хаягууд. Docker зэрэг дотоод хаягийг нууна.
+static func _local_ip_list() -> Array:
 	var ips: Array = Array(IP.get_local_addresses()).filter(func(a): return a.count(".") == 3 and not a.begins_with("127."))
-	# Гэрийн сүлжээний хаяг байвал зөвхөн тэдгээрийг (Docker зэрэг дотоод хаягийг нуух)
-	var home: Array = ips.filter(func(a): return a.begins_with("192.168.") or a.begins_with("10."))
-	if not home.is_empty():
-		ips = home
-	return ", ".join(ips) if not ips.is_empty() else "?"
+	return ips.filter(func(a): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("100.") \
+		or a.begins_with("26.") or a.begins_with("25."))

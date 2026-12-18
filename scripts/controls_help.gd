@@ -13,7 +13,8 @@ const COMBOS := [
 	["Тусгай: дээш (сэргэлт)", "{jump} + {special}"],
 	["Хоёр дахь үсрэлт", "агаарт {jump}"],
 	["Тавцангаас буух / хурдан унах", "{down}"],
-	["Золиослол", "{shield} барьж {special} 1с"],
+	["Хөнгөн цохилт", "{heavy} богино дарах"],
+	["Хүнд цохилт", "{heavy} барьж тавих (удаан барих тусам хүчтэй)"],
 ]
 
 
@@ -40,7 +41,7 @@ func setup() -> void:
 		grid.add_child(_label(Controls.fmt_for("p1_", c[1])))
 		grid.add_child(_label(Controls.fmt_for("p2_", c[1])))
 	var other := Label.new()
-	other.text = "%s барих: хөзрүүдийг харах    Esc: цэс рүү    Controller: A үсрэх, X хөнгөн, B хүнд, Y тусгай, LB хаалт" \
+	other.text = "%s барих: хөзрүүдийг харах    Esc: цэс рүү    Controller: A үсрэх, X/B цохилт, Y тусгай, LB хаалт" \
 		% Controls.key_name("card_info")
 	other.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	other.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))

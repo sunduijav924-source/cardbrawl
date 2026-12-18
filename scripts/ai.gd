@@ -24,6 +24,8 @@ var opp_was_attacking := false
 var will_shield := true
 ## Хүч цуглуулах хөзрийн (charge) тусгай товчийг барих үлдсэн хугацаа.
 var hold_timer := 0.0
+## Хүнд цохилтын товчийг барих үлдсэн хугацаа.
+var heavy_timer := 0.0
 
 
 func _init(p: String, seed_value: int) -> void:
@@ -33,6 +35,12 @@ func _init(p: String, seed_value: int) -> void:
 
 func think(me, opp, platform: Rect2, delta: float) -> Array:
 	cooldown = maxf(cooldown - delta, 0.0)
+	if heavy_timer > 0.0:
+		heavy_timer -= delta
+		# Барьж байхад хөдлөхгүй тул газраас хөндийрсөн (шидэгдсэн, унаж буй) бол тавиад буцахад анхаарна
+		if me.state == Fighter.State.NORMAL and me.grounded:
+			return ["heavy_hold"]
+		heavy_timer = 0.0
 	if hold_timer > 0.0:
 		hold_timer -= delta
 		if me.state == Fighter.State.ATTACK:
@@ -64,6 +72,11 @@ func think(me, opp, platform: Rect2, delta: float) -> Array:
 		var back: float = target_x - me.global_position.x
 		if absf(back) > 8.0:
 			want.append("right" if back > 0.0 else "left")
+		# Тайзны доор (ирмэгийн дотор тал) бол эхлээд гадна гарна: үсэрвэл тайзны доод талыг мөргөж гацдаг
+		var under: bool = feet > platform.position.y and me.global_position.x > platform.position.x - 4.0 \
+			and me.global_position.x < platform.end.x + 4.0
+		if under:
+			return want
 		# Үсрэлтийг тайзны түвшнээс доош унах хүртэл хадгална (эрт ашиглавал доор нь гацна)
 		if me.velocity.y > 0.0 and me.jumps_left > 0 and feet > platform.position.y - 40.0:
 			want.append("jump")
@@ -87,9 +100,7 @@ func think(me, opp, platform: Rect2, delta: float) -> Array:
 
 	# 4. Ойрхон бол довтлох (товчийг нэг frame дарна, cooldown-ээр давтахгүй)
 	if dist < REACH and absf(dy) < 60.0 and cooldown <= 0.0 and me.state == Fighter.State.NORMAL:
-		if dir != 0.0:
-			want.append("right" if dir > 0.0 else "left")
-		want.append(_pick_attack(me))
+		want.append_array(_pick_attack(me, dir))
 		cooldown = ATTACK_GAP / maxf(difficulty, 0.3)
 		return want
 
@@ -99,12 +110,19 @@ func think(me, opp, platform: Rect2, delta: float) -> Array:
 	return want
 
 
-func _pick_attack(me) -> String:
-	var has_special: bool = me.slots.any(func(c): return not c.is_empty())
-	if has_special and rng.randf() < SPECIAL_CHANCE * (0.5 + 0.5 * minf(difficulty, 1.0)):
-		# Ойрын довтолгоонд хажуу сувгийг ашиглана: хүч цуглуулах хөзөр бол хэсэг барина
-		var side: Dictionary = me.slots[1]
-		if not side.is_empty() and Cards.MOVES[side["move"]].get("kind", "") == "charge":
-			hold_timer = rng.randf_range(0.2, 0.9)
-		return "special"
-	return "heavy" if rng.randf() < HEAVY_CHANCE else "light"
+## Довтолгооны товчнууд. Тусгай нүүдэл: cooldown-гүй суваг (хажуу, эс бол дунд); аль нь ч бэлэн биш бол цохилт.
+func _pick_attack(me, dir: float) -> Array:
+	var toward: Array = [] if dir == 0.0 else ["right" if dir > 0.0 else "left"]
+	if rng.randf() < SPECIAL_CHANCE * (0.5 + 0.5 * minf(difficulty, 1.0)):
+		for slot in [1, 0]:
+			var card: Dictionary = me.slots[slot]
+			if card.is_empty() or me.slot_cd[slot] > 0.0:
+				continue
+			# Хүч цуглуулах хөзөр бол хэсэг барина
+			if Cards.MOVES[card["move"]].get("kind", "") == "charge":
+				hold_timer = rng.randf_range(0.2, 0.9)
+			return (toward if slot == 1 else []) + ["special"]
+	# Хөнгөн = товчийг богино дарах, хүнд = 0.3–1.2 секунд барьж тавих
+	if rng.randf() < HEAVY_CHANCE:
+		heavy_timer = rng.randf_range(0.3, 1.2)
+	return toward + ["heavy"]

@@ -5,15 +5,15 @@ extends RefCounted
 
 const Game := preload("res://scripts/game.gd")
 
-const ACTIONS := ["left", "right", "jump", "down", "light", "heavy", "shield", "special"]
+const ACTIONS := ["left", "right", "jump", "down", "heavy", "shield", "special"]
 const ACTION_NAMES := {
 	"left": "Зүүн", "right": "Баруун", "jump": "Үсрэх", "down": "Доош",
-	"light": "Хөнгөн цохилт", "heavy": "Хүнд цохилт", "shield": "Хаалт", "special": "Тусгай нүүдэл",
+	"heavy": "Цохилт (дарах / барих)", "shield": "Хаалт", "special": "Тусгай нүүдэл",
 }
 const PREFIXES := ["p1_", "p2_"]
 const DEFAULT_KEYS := {
-	"p1_": [KEY_A, KEY_D, KEY_W, KEY_S, KEY_J, KEY_K, KEY_L, KEY_I],
-	"p2_": [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_COMMA, KEY_PERIOD, KEY_SLASH, KEY_SEMICOLON],
+	"p1_": [KEY_A, KEY_D, KEY_W, KEY_S, KEY_K, KEY_L, KEY_I],
+	"p2_": [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_PERIOD, KEY_SLASH, KEY_SEMICOLON],
 }
 const SECTION := "keys"
 
@@ -38,10 +38,8 @@ static func _pad_events(action: String, pad: int) -> Array:
 			return [_btn(pad, JOY_BUTTON_A)]
 		"down":
 			return [_axis(pad, JOY_AXIS_LEFT_Y, 1.0), _btn(pad, JOY_BUTTON_DPAD_DOWN)]
-		"light":
-			return [_btn(pad, JOY_BUTTON_X)]
 		"heavy":
-			return [_btn(pad, JOY_BUTTON_B)]
+			return [_btn(pad, JOY_BUTTON_X), _btn(pad, JOY_BUTTON_B)]
 		"shield":
 			return [_btn(pad, JOY_BUTTON_LEFT_SHOULDER)]
 		"special":

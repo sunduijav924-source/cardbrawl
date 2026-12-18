@@ -1,12 +1,13 @@
 """tests/balance_sim.gd-ийг олон процесс дээр зэрэг ажиллуулж үр дүнг нэгтгэнэ.
 
-python3 tools/balance_parallel.py <процесс бүрийн тулаан> <процессын тоо> <seed> <зардлын үржвэр>
+python3 tools/balance_parallel.py <процесс бүрийн тулаан> <процессын тоо> <seed> <зардлын үржвэр> [онцгой хөзрийн магадлал]
 Жишээ: python3 tools/balance_parallel.py 100 12 1 1.0   (1200 тулаан)
 """
 import subprocess, sys, re, collections, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 n, procs, base, scale = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
-cmd = lambda s: ["godot","--headless","--fixed-fps","60","--path",ROOT,"-s","tests/balance_sim.gd","--",str(n),str(s),scale]
+special = sys.argv[5] if len(sys.argv) > 5 else "0"
+cmd = lambda s: ["godot","--headless","--fixed-fps","60","--path",ROOT,"-s","tests/balance_sim.gd","--",str(n),str(s),scale,special]
 ps = [subprocess.Popen(cmd(base+i), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for i in range(procs)]
 outs = [p.communicate()[0] for p in ps]
 W=[0,0]; fh=[0,0]; lo=[0,0]; bal=[0,0]; sp=[0,0]; cards=collections.defaultdict(lambda:[0,0]); cost={}
@@ -34,4 +35,4 @@ print(f"special move share of damage {100*sp[0]/max(sp[1],1):.1f}%")
 print(f"balance rewards {bal[0]}  winner of reward wins match {100*bal[1]/max(bal[0],1):.1f}%")
 print(f"first hit wins {100*fh[0]/fh[1]:.1f}%   lower start dmg wins {100*lo[0]/lo[1]:.1f}%")
 for k,v in sorted(cards.items(), key=lambda kv:-kv[1][1]/kv[1][0]):
-    print(f"  {k:9s} cost {cost[k]:>2s}  {v[0]:5d}  {100*v[1]/v[0]:.1f}%")
+    print(f"  {k:10s} cost {cost[k]:>2s}  {v[0]:5d}  {100*v[1]/v[0]:.1f}%")

@@ -36,7 +36,7 @@ func _run() -> void:
 	var cost := 0.0
 	for c in a.slots:
 		cost += c.cost
-	check(a.start_damage == cost, "start_damage = sum of costs (%d)" % cost)
+	check(a.card_cost == cost, "card_cost = sum of costs (%d)" % cost)
 	a.free(); b.free()
 
 	var main = load("res://main.tscn").instantiate()
@@ -45,7 +45,8 @@ func _run() -> void:
 	await frames(5)
 	var p1 = main.fighters[0]
 	var p2 = main.fighters[1]
-	check(p1.damage == p1.start_damage and p1.start_damage > 0, "first stock starts at start_damage %d" % p1.start_damage)
+	check(p1.damage == p1.card_cost and p2.damage == p2.card_cost and p1.damage > 0,
+		"each side starts at its OWN card total (p1 %d, p2 %d)" % [p1.damage, p2.damage])
 
 	# Хоёуланг нь ойртуулж, газарт буулгана
 	await frames(60)

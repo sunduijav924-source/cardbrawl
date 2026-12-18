@@ -3,22 +3,30 @@ extends RefCounted
 ## нэг тусгай нүүдлийг (special_neutral / special_side / special_up) тодорхойлно.
 
 enum Slot { NEUTRAL, SIDE, UP }
-const SLOT_NAMES := ["Дунд", "Хажуу", "Дээш"]
 const SLOT_MOVES := ["special_neutral", "special_side", "special_up"]
 ## Тусгай нүүдлийг гаргах товчны хослол (Controls.fmt-ээр P1-ийн одоогийн товчоор). Сувгийн дарааллаар.
 const SLOT_INPUT := ["{special}", "{left}/{right} + {special}", "{jump} + {special}"]
 const DECK_SIZE := 6
 
+## Хөзрийн үүрэг: тоглогч хөзрийг нэг харцаар ойлгоход (cards.json-ийн "role"). color: дэлгэц дээрх тэмдэг.
+const ROLES := {
+	"attack": {"name": "Довтолгоо", "color": Color("e8593c")},
+	"control": {"name": "Хяналт", "color": Color("9b6be8")},
+	"defense": {"name": "Хамгаалалт", "color": Color("4fa3e8")},
+	"mobility": {"name": "Хөдөлгөөн", "color": Color("6fbf5a")},
+}
+
 const DATA_PATH := "res://data/cards.json"
 const SLOT_KEYS := {"neutral": Slot.NEUTRAL, "side": Slot.SIDE, "up": Slot.UP}
 ## Эдгээр талбарууд JSON-д [x, y] массив байдаг, кодод Vector2.
-const VECTOR_FIELDS := ["size", "offset", "vel", "up_vel"]
+const VECTOR_FIELDS := ["size", "offset", "vel", "up_vel", "ground_rise"]
 
 ## Өгөгдөл `data/cards.json`-оос уншигдана (шинэ хөзөр, нүүдэл нэмэхэд код засах шаардлагагүй).
 ## SIGILS: sigil-ийн нэр, тайлбар. Sigil-ийн үйлдэл нь fighter.gd-д кодоор бичигдсэн.
 ## MOVES: fighter.gd-ийн `moves`-тэй ижил хэлбэр. Нэмэлт талбар:
 ##   vel: startup дуусахад өөрт өгөх хурд (x нь урагш), sustain: идэвхтэй үед x хурдаа хадгална.
-## CARDS: cost = цусны зардал. Суваг дахь хөзрүүдийн нийлбэр нь `start_damage` болно.
+## CARDS: cost = хөзрийн хувь. Суваг дахь 3 хөзрийн нийлбэр нь **дайсны** эхлэх damage болно
+## (хүчтэй хөзөр = дайсныг унагах магадлал их). Хязгааргүй.
 static var _data: Dictionary = _load_data()
 static var SIGILS: Dictionary = _data["sigils"]
 static var MOVES: Dictionary = _data["moves"]
@@ -44,11 +52,31 @@ static func _load_data() -> Dictionary:
 		c["cost"] = int(c["cost"])
 		assert(moves.has(c["move"]), "%s: %s нүүдэл олдсонгүй" % [id, c["move"]])
 		assert(raw["sigils"].has(c["sigil"]), "%s: %s sigil олдсонгүй" % [id, c["sigil"]])
+		assert(ROLES.has(c.get("role", "")), "%s: үүрэг (role) буруу" % id)
 		cards[id] = c
 	return {"sigils": raw["sigils"], "moves": moves, "cards": cards}
 
 
-## Тэнцвэрийн туршилтад: бүх цусны зардлыг үржүүлнэ (tests/balance_sim.gd).
+## Энгийн хөзрүүдийн id (онцгой хөзөр ороогүй): draft, компьютерийн сугалалт, шагналын энгийн сонголтод.
+static func pool() -> Array:
+	var ids: Array = CARDS.keys().filter(func(id): return not is_special(CARDS[id]))
+	ids.sort()
+	return ids
+
+
+## Онцгой (ховор) хөзрүүдийн id: «хоёр амьтан нэгдсэн» мэт, гэхдээ нэг нүүдэл + нэг sigil.
+## Roguelike-ийн шагналаар нээгдэж, Game.unlocked_specials()-д үүрд хадгалагдана.
+static func specials() -> Array:
+	var ids: Array = CARDS.keys().filter(func(id): return is_special(CARDS[id]))
+	ids.sort()
+	return ids
+
+
+static func is_special(c: Dictionary) -> bool:
+	return c.get("rarity", "") == "special"
+
+
+## Тэнцвэрийн туршилтад: бүх хөзрийн хувийг үржүүлнэ (tests/balance_sim.gd).
 static var cost_scale := 1.0
 
 
@@ -62,8 +90,7 @@ static func card(id: String) -> Dictionary:
 ## 6 хөзрийн deck (id-ууд) сугална (суваг бүрт дор хаяж нэг). Ижил seed → ижил deck (онлайнд хэрэгтэй).
 ## Эхний 3 нь суваг бүрийн хөзөр, сүүлийн 3 нь гар.
 static func draw_deck(rng: RandomNumberGenerator) -> Array:
-	var ids: Array = CARDS.keys()
-	ids.sort()
+	var ids: Array = pool()
 	var deck: Array = []
 	for slot in Slot.values():
 		var of_slot := ids.filter(func(id): return CARDS[id]["slot"] == slot)
@@ -99,7 +126,7 @@ static func offer(f, rng: RandomNumberGenerator, count: int) -> Array:
 ## Deck-д байхгүй шинэ хөзөр (амь алдсан талын нэмэлт сонголт). Үлдээгүй бол {}.
 static func draw_new(f, rng: RandomNumberGenerator) -> Dictionary:
 	var owned: Array = (f.slots + f.hand).map(func(c): return c.get("id"))
-	var ids: Array = CARDS.keys().filter(func(id): return not owned.has(id))
+	var ids: Array = pool().filter(func(id): return not owned.has(id))
 	if ids.is_empty():
 		return {}
 	ids.sort()
@@ -119,10 +146,10 @@ static func art(c: Dictionary) -> Texture2D:
 	return _art_cache[id]
 
 
-## Хөзрийн sigil-ууд: үндсэн нэг + merge-ээр нэмэгдсэн `extra_sigil` (байвал).
+## Хөзрийн sigil (нэг хөзөр = нэг sigil). Жагсаалтаар буцаана.
 static func sigils(c: Dictionary) -> Array:
 	var out: Array = []
-	for key in ["sigil", "extra_sigil"]:
+	for key in ["sigil"]:
 		if c.has(key):
 			out.append(c[key])
 	return out
@@ -137,13 +164,38 @@ static func move_desc(c: Dictionary) -> String:
 	return MOVES[c["move"]].get("desc", "") if c.has("move") else ""
 
 
-## Эхлэх damage өөрчлөгдөхийг үгээр: "▲ илүү эмзэг", "▼ илүү тэсвэртэй" гэх мэт. [текст, өнгө].
-static func risk_text(before: int, after: int) -> Array:
+## Хөзрүүдийн нийт хувь (өөрийн эхлэх damage).
+static func total_cost(cards: Array) -> int:
+	var total := 0
+	for c in cards:
+		total += int(c.get("cost", 0))
+	return total
+
+
+## Хамгийн хямд хөзрийн id.
+static func cheapest(ids: Array) -> String:
+	var best: String = ids[0]
+	for id in ids:
+		if card(id)["cost"] < card(best)["cost"]:
+			best = id
+	return best
+
+
+## Өөрийн эхлэх damage (унах хувь) өөрчлөгдөхийг үгээр: "▲ илүү эмзэг" гэх мэт. [текст, өнгө].
+static func pressure_text(before: int, after: int) -> Array:
 	if after > before:
 		return ["▲ +%d%%: илүү эмзэг" % (after - before), Color("ff8a6e")]
 	if after < before:
 		return ["▼ %d%%: илүү тэсвэртэй" % (after - before), Color("8fd694")]
 	return ["= өөрчлөлтгүй", Color(1, 1, 1, 0.6)]
+
+
+static func role_name(c: Dictionary) -> String:
+	return ROLES[c.get("role", "attack")]["name"]
+
+
+static func role_color(c: Dictionary) -> Color:
+	return ROLES[c.get("role", "attack")]["color"]
 
 
 static func has_sigil(c: Dictionary, sigil: String) -> bool:
@@ -154,7 +206,7 @@ static func sigil_names(c: Dictionary) -> String:
 	return ", ".join(sigils(c).map(func(s): return SIGILS[s]["name"]))
 
 
-## Жинлүүрээр сайжирсан бол нэрийн ард «+» нэмнэ.
+## Сайжирсан (нүүдэл нь хүчтэй болсон) бол нэрийн ард «+» нэмнэ.
 static func display_name(c: Dictionary) -> String:
 	return c["name"] + "+".repeat(int(c.get("upgrades", 0)))
 

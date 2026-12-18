@@ -77,6 +77,20 @@ func _input_at(side: int, n: int) -> int:
 
 
 func _run() -> void:
+	# 0. Өрөөний код: IP + порт ↔ код (интернэтээр найздаа илгээх)
+	var Lobby := load("res://scripts/lobby.gd")
+	var round_trip := true
+	for case in [["203.91.114.7", 7777], ["192.168.1.25", 7777], ["100.101.12.3", 7777], ["8.8.8.8", 40123], ["255.0.255.1", 1]]:
+		var code: String = Lobby.encode_code(case[0], case[1])
+		var back: Array = Lobby.decode_code(code.to_lower())
+		if back != case:
+			round_trip = false
+			print("  code mismatch ", case, " ", code, " ", back)
+	check(round_trip, "room code round-trips IP and port (%s)" % Lobby.encode_code("203.91.114.7", 7777))
+	check(Lobby.decode_code("192.168.1.5") == ["192.168.1.5", 7777] and Lobby.decode_code("ZZ").is_empty(),
+		"join field also accepts a plain IP, rejects junk")
+	check(Lobby.is_private_ip("100.70.1.2") and Lobby.is_private_ip("192.168.0.4") and not Lobby.is_private_ip("203.91.114.7"),
+		"CGNAT / home addresses are detected as private")
 	# 1. Хадгалсан төлөвөөс дахин тооцоолоход ижил үр дүн
 	var a = _offline_main()
 	await physics_frame
@@ -123,6 +137,8 @@ func _run() -> void:
 	var s0 = mains[0].net
 	var s1 = mains[1].net
 	check(not s0.drafting and not s1.drafting, "online draft finished on both sides")
+	check(mains[0].fighters.map(func(f): return f.skin) == mains[1].fighters.map(func(f): return f.skin),
+		"both peers see the same skins")
 	print("  frame %d / %d, буцаалт %d / %d (дахин тооцсон %d), хүлээлт %d / %d" % [mains[0].frame, mains[1].frame,
 		s0.stats["rollbacks"], s1.stats["rollbacks"], s0.stats["resimulated"] + s1.stats["resimulated"],
 		s0.stats["stalls"], s1.stats["stalls"]])

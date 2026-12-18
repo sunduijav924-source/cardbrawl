@@ -9,8 +9,8 @@ const Ai := preload("res://scripts/ai.gd")
 const Effects := preload("res://scripts/effects.gd")
 const FighterScript := preload("res://scripts/fighter.gd")
 
-const ACTIONS := ["left", "right", "jump", "down", "light", "heavy", "shield", "special"]
-const TAPS := ["jump", "light", "heavy", "special"]
+const ACTIONS := ["left", "right", "jump", "down", "heavy", "shield", "special"]
+const TAPS := ["jump", "heavy", "special"]
 const FIGHT_LIMIT := 240.0
 
 var runs := 40

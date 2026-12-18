@@ -61,6 +61,11 @@ func _run() -> void:
 	p2.global_position = Vector2(230, 450)
 	p2.velocity = Vector2.ZERO
 	p2.jumps_left = 2
+	# Зөөхөөс өмнө агаарт дээш нүүдэл ашигласан байж болох тул тэглэнэ (тест санамсаргүй унахгүйн тулд)
+	p2.air_up_used = false
+	p2.state = 0
+	p2.slot_cd = [0.0, 0.0, 0.0]
+	p2.heavy_hold = -1.0
 	var back := false
 	for i in 300:
 		await physics_frame
@@ -69,6 +74,58 @@ func _run() -> void:
 			break
 	check(back, "AI recovers onto the stage from off-stage (p2 st=%d pos=(%d,%d) paused=%s picker=%d)" % [p2.state, p2.global_position.x, p2.global_position.y, paused, main.card_layer.get_child_count()])
 
+	# 2b. Тайзны доор (ирмэгийн дотор тал) орвол эхлээд гадна гарч буцна; доороос «телепорт»-оор гарахгүй
+	var plat: Rect2 = main.MAIN_PLATFORM
+	p2.global_position = Vector2(plat.position.x + 50.0, plat.end.y + 50.0)
+	p2.velocity = Vector2.ZERO
+	p2.jumps_left = 2
+	p2.air_up_used = false
+	p2.state = 0
+	p2.heavy_hold = -1.0
+	p2.slot_cd = [0.0, 0.0, 0.0]
+	var prev_pos: Vector2 = p2.global_position
+	var jump_max := 0.0
+	var went_outside := false
+	var recovered := false
+	for i in 300:
+		await physics_frame
+		if p2.state == 4:
+			break
+		# Тайзны доор (ирмэгийн дотор тал, гадаргаас доош) байсан frame-ээс шууд үсрэн шилжих эсэх
+		var was_under: bool = prev_pos.x > plat.position.x and prev_pos.x < plat.end.x \
+			and prev_pos.y + 32.0 > plat.position.y
+		if was_under:
+			jump_max = maxf(jump_max, p2.global_position.distance_to(prev_pos))
+		prev_pos = p2.global_position
+		if p2.global_position.x < plat.position.x:
+			went_outside = true
+		if p2.is_on_floor() and p2.global_position.y < plat.position.y:
+			recovered = true
+			break
+	check(jump_max < 30.0, "no teleport up through the stage from under it (largest step %.0f px)" % jump_max)
+	check(not recovered or went_outside, "AI under the stage goes out past the edge before climbing back (recovered %s)" % recovered)
+
+
+	# 2c. Ирмэг барих байхгүй: ирмэгийн хажууд, гадаргаас доор байгаа хүн тайзан дээр автоматаар гарахгүй, унана
+	main.ai.cooldown = 99.0
+	var hook_saved = main.input_hooks[1]
+	main.input_hooks[1] = func() -> int: return 0
+	p2.global_position = Vector2(plat.position.x - 20.0, plat.position.y + 30.0)
+	p2.velocity = Vector2(120, -200)
+	p2.state = 0
+	p2.grounded = false
+	var prev2: Vector2 = p2.global_position
+	var step_max := 0.0
+	var on_stage := false
+	for i in 60:
+		await physics_frame
+		step_max = maxf(step_max, p2.global_position.distance_to(prev2))
+		prev2 = p2.global_position
+		if p2.grounded and p2.global_position.y < plat.position.y:
+			on_stage = true
+	check(not on_stage and p2.global_position.y > plat.position.y, "no ledge snap: fighter below the edge is not lifted onto the stage (pos %s)" % str(p2.global_position))
+	check(step_max < 20.0, "no single-frame teleport near the edge (largest step %.0f px)" % step_max)
+	main.input_hooks[1] = hook_saved
 
 	# 3. Үсрэлтгүй унаж байвал дээш тусгай нүүдэл сонгоно
 	p2.global_position = Vector2(230, 450)

@@ -7,8 +7,14 @@ signal died(fighter)
 signal damaged(fighter, attacker, amount)
 ## Харагдах/сонсогдох эффект (effects.gd хүлээн авна): kind, байрлал, чиглэл, хүч 0..1, өнгө.
 signal fx(kind, pos, dir, strength, color)
+## Тусгай нүүдэл эхлэхэд болон амжилттай үйлчлэхэд гарах дүрслэл.
+signal skill_used(fighter, card)
+signal skill_impact(card, pos, dir)
+## Cooldown-ы үед тусгай товч дарахад (үлдсэн секунд). Зөвхөн харагдах зүйл.
+signal cooldown_denied(fighter, seconds)
 
 const Cards := preload("res://scripts/cards.gd")
+const CardEffects := preload("res://scripts/card_effects.gd")
 
 enum State { NORMAL, ATTACK, HITSTUN, SHIELD, DEAD }
 
@@ -31,43 +37,51 @@ const SPRITE_ACTIONS := ["idle", "run", "jump", "attack", "hurt", "shield"]
 const RUN_SPRITE_SPEED := 40.0
 const SHIELD_BREAK_STUN := 0.8
 const DOUBLE_GAP := 0.05
-## Золиослол: хаалт + тусгай товчийг SACRIFICE_HOLD секунд барьж, damage авч дараагийн нүүдлээ хүчирхэгжүүлнэ.
-const SACRIFICE_HOLD := 1.0
-const SACRIFICE_COST := 15.0
-const SACRIFICE_COOLDOWN := 10.0
+## Цохилтын товч (heavy): TAP_TIME-ээс богино дарвал хөнгөн цохилт, удаан барьж тавибал хүнд цохилт.
+## Хүнд цохилтын хүч = барьсан секунд × HOLD_POWER_PER_SEC (0.5с → ×0.75, 1с → ×1.5), HOLD_MAX (≈1.33с, ×2) хүртэл барина.
+## Дээд хязгаар ×2: түүнээс их бол тусгай нүүдлээс хүчтэй болж хөзөр ач холбогдолгүй болдог.
+## Шидэлт нь хүчний өсөлтийн HOLD_KB_SHARE-ийг л авна (×3 цохилт тайзны голоос шууд KO хийхгүйн тулд).
+const TAP_TIME := 0.15
+const HOLD_POWER_PER_SEC := 1.5
+const HOLD_MAX := 2.0 / 1.5
+const HOLD_KB_SHARE := 0.5
+## «Өшөө» sigil-ээр хүчирхэгжсэн цохилт.
 const EMPOWER_DAMAGE := 1.5
 const EMPOWER_KB := 1.3
-## Шидэлт = base_kb * KB_BASE + damage * kb_scale * KB_GROWTH. Бага %-д сул, өндөр %-д хүчтэй
-## байх тусам damage % (тэгэхээр цусны зардал) илүү чухал болно.
-## Sigil: «Уур хилэн» damage-ийн үржвэр.
-const FURY_DAMAGE := 1.3
+## Шидэлт = base_kb * KB_BASE + damage * kb_scale * KB_GROWTH * (1 + damage / KB_CURVE). Бага %-д сул, өндөр %-д хүчтэй
+## байх тусам damage % (тэгэхээр хөзрийн хувь) илүү чухал болно.
 ## Хөзрийн тусгай чадварууд (data/cards.json-ийн move "kind"):
 ##   counter — бултах: цонхонд цохиулбал бултаж дайсны ард гарна, дайсан ухаан алдана
 ##   shell — хясаанд нуугдах: active хугацаанд ямар ч цохилт нэвтрэхгүй, цохисон хүн ухарна
 ##   charge — товчийг барьж хүч цуглуулах (max_charge секунд, хүч 2 дахин хүртэл)
 ## Бусад туг: refresh_jump — агаарын үсрэлтийг сэргээнэ, armor — нүүдлийн үед шидэгдэхгүй,
 ## up_vel — дээш сувагт тавигдсан үеийн хурд (vel-ийн оронд).
-## «Хор» sigil: цохиулсан хүн POISON_TIME секундийн турш POISON_TICK тутам POISON_DAMAGE авна.
+## ground_rise + rise_time — газраас хэрэглэвэл эхлээд энэ хурдаар өндөр нисэж гараад (rise_time секунд), дараа нь
+## нүүдэл эхэлнэ (Шонхор: нисэж гараад доош шумбаж цавчина). Агаарт бол шууд нүүдэл.
+## Sigil-ийн бүх нөлөө: scripts/card_effects.gd.
 const COUNTER_DAMAGE := 8.0
 const COUNTER_STUN := 0.6
 const SHELL_PUSH := 280.0
-const POISON_TIME := 3.0
-const POISON_TICK := 0.5
-const POISON_DAMAGE := 1.0
 ## Цохилт тусахад хоёр талыг богино хугацаанд царцаана (хүч их байх тусам урт).
 const HITSTOP_MIN := 0.04
 const HITSTOP_MAX := 0.13
-const KB_BASE := 0.5
+const KB_BASE := 0.4
 const KB_GROWTH := 1.3
-## Ирмэг барих: ирмэгийн хажууд, тайзны гадаргаас LEDGE_GRAB_Y доор байвал тайзан дээр гарна.
-const LEDGE_GRAB_X := 24.0
-const LEDGE_GRAB_Y := 140.0
-const LEDGE_INVULN := 0.25
+## Хувь өсөх тусам шидэлт хурдсан өснө: хувийн хэсэг × (1 + хувь / KB_CURVE). 50% → ×1.4, 100% → ×1.8, 150% → ×2.2.
+## Ингэснээр бага хувьд бараг нисэхгүй, өндөр хувьд мэдэгдэхүйц хол нисдэг (хувь тоглоомын гол утга болно).
+const KB_CURVE := 125.0
+## Шидэгдсэний дараах мэдээ алдалт (юу ч хийж чадахгүй): kb / HITSTUN_DIV, HITSTUN_MIN..HITSTUN_MAX.
+## Өмнө нь 0.7с (+ уур хилэн 0.35с) байсан тул дунд %-д ч хариу үйлдэлгүй тайзнаас нисдэг байв.
+const HITSTUN_DIV := 1000.0
+const HITSTUN_MIN := 0.15
+const HITSTUN_MAX := 0.5
+## Жинлүүрийн «+20%» сайжруулалт нэг хөзөрт хамгийн ихдээ хэд хуримтлагдах (хожиж яваа тал хэт хүчтэй болохгүйн тулд).
+const MAX_UPGRADES := 2
 ## Хоёр тулаанч давхарлахгүйн тулд бие биеэсээ зөөлөн түлхэнэ.
 const PUSH_DISTANCE := 36.0
 const PUSH_SPEED := 150.0
-## Жинлүүрийн сайжруулалт: хамгийн үнэтэй хөзрийн зардал хэдээр буурах вэ.
-const UPGRADE_DISCOUNT := 5
+## Сайжруулалт бүр хөзрийн нүүдлийн damage-ийг хэдэн хувиар нэмэх вэ (зардал нь хэвээр).
+const UPGRADE_POWER := 0.2
 
 var moves: Dictionary = {
 	"light": {
@@ -87,12 +101,11 @@ const BTN_LEFT := 1
 const BTN_RIGHT := 2
 const BTN_JUMP := 4
 const BTN_DOWN := 8
-const BTN_LIGHT := 16
 const BTN_HEAVY := 32
 const BTN_SHIELD := 64
 const BTN_SPECIAL := 128
 const BUTTONS := {"left": BTN_LEFT, "right": BTN_RIGHT, "jump": BTN_JUMP, "down": BTN_DOWN,
-	"light": BTN_LIGHT, "heavy": BTN_HEAVY, "shield": BTN_SHIELD, "special": BTN_SPECIAL}
+	"heavy": BTN_HEAVY, "shield": BTN_SHIELD, "special": BTN_SPECIAL}
 
 ## true үед эффект (fx) гаргахгүй: rollback-ийн дахин тооцоолол дээр давхар эффект гарахгүйн тулд.
 static var silent := false
@@ -112,13 +125,20 @@ var body_color: Color = Color.CORNFLOWER_BLUE
 ## assets/fighters/<sprite_name>_<action>.png. Зураг байхгүй бол өнгөт тэгш өнцөгт зурна.
 var sprite_name: String = "p1"
 var sprites: Dictionary = {}
+## Төрх (SKINS-ийн индекс): зураг, өнгөний modulate, UI-ийн өнгө. Зөвхөн харагдах зүйл.
+var skin: int = 0
+var skin_tint: Color = Color.WHITE
 var blast_rect: Rect2 = Rect2(-250, -350, 1780, 1350)
-## Ирмэгийг нь барьж болох үндсэн тайз. Хоосон бол ирмэг барихгүй.
-var ledge_rect: Rect2 = Rect2()
 var opponents: Array = []
 
 var damage: float = 0.0
-var start_damage: float = 0.0
+## Өөрийн сувгийн 3 хөзрийн нийт хувь («үнэ»). Энэ нь **өөрийн** эхлэх damage (унах хувь) болно:
+## үнэтэй хөзөр = эхнээсээ эмзэг. HUD-д энэ damage дайсны «Унагах» хэсэгт гарна.
+var card_cost: float = 0.0
+## Амь бүрийн эхлэх damage = өөрийн хөзрийн нийт хувь.
+var start_damage: float:
+	get:
+		return card_cost
 var stocks: int = 3
 var facing: int = 1
 var state: State = State.NORMAL
@@ -143,9 +163,12 @@ var attack_active: bool = false
 var attack_card: Dictionary = {}
 var attack_passes: int = 1
 var hit_targets: Array = []
-var sacrifice_charge: float = 0.0
-var sacrifice_cooldown: float = 0.0
-## Золиосолсны дараа дараагийн нүүдэл хүчтэй. attack_empowered = одоогийн нүүдэл хүчтэй эсэх.
+## Цохилтын товчийг барьж буй хугацаа (-1 = бариагүй) ба одоогийн цохилтын хүч (1 = энгийн).
+var heavy_hold: float = -1.0
+var attack_power: float = 1.0
+## ground_rise нүүдлийн өмнөх нисэлтийн үлдсэн хугацаа.
+var attack_rise: float = 0.0
+## «Өшөө» sigil-ээр (амжилттай бултсаны дараа) дараагийн нүүдэл хүчтэй. attack_empowered = одоогийн нүүдэл хүчтэй эсэх.
 var empowered: bool = false
 var attack_empowered: bool = false
 ## Хүч цуглуулсан хугацаа (charge нүүдэл).
@@ -153,19 +176,27 @@ var charge_time: float = 0.0
 ## Хорын үлдсэн хугацаа ба дараагийн хор хүртэлх хуримтлал.
 var poison_time: float = 0.0
 var poison_acc: float = 0.0
+## Сувгийн тусгай нүүдлийн хүлээх хугацаа (CardEffects.cooldown). Дээш суваг агаарт буцахад нэг удаа хамаарахгүй.
+var slot_cd: Array = [0.0, 0.0, 0.0]
+## «Хурдан»: гүйлт хурдан байх үлдсэн хугацаа. «Хүчтэй шидэлт»: газар мөргөвөл damage авах цонх.
+var haste_time: float = 0.0
+var slam_time: float = 0.0
 
 ## Cards.Slot индексээр (дунд, хажуу, дээш). hand = deck-ийн сувагт ороогүй хөзрүүд.
 var slots: Array = [{}, {}, {}]
 var hand: Array = []
 
 
-## Хөзрийг сувагт тавьж, түүний нүүдлийг `moves`-д бичээд цусны зардлыг дахин тооцно.
+## Хөзрийг сувагт тавьж, түүний нүүдлийг `moves`-д бичээд нийт хувийг дахин тооцно.
 func set_slot(slot: int, card: Dictionary) -> void:
 	slots[slot] = card
-	moves[Cards.SLOT_MOVES[slot]] = Cards.MOVES[card["move"]]
-	start_damage = 0.0
-	for c in slots:
-		start_damage += float(c.get("cost", 0))
+	var move: Dictionary = Cards.MOVES[card["move"]]
+	var ups := int(card.get("upgrades", 0))
+	if ups > 0 and move.has("damage"):
+		move = move.duplicate()
+		move["damage"] = float(move["damage"]) * (1.0 + UPGRADE_POWER * ups)
+	moves[Cards.SLOT_MOVES[slot]] = move
+	card_cost = float(Cards.total_cost(slots))
 
 
 ## Гараас (эсвэл шинээр) авсан хөзрийг төрлийн сувагт нь тавьж, хуучныг гарт буцаана.
@@ -178,26 +209,16 @@ func swap_in(card: Dictionary) -> void:
 	set_slot(slot, card)
 
 
-## Хөзрийн үеийн merge: эх хөзрийн sigil-ийг сувгийн хөзөрт нэмнэ (эх хөзөр алга болно).
-## Зардал нь эх хөзрийн зардлын хагасаар нэмэгдэнэ.
-func merge(source: Dictionary, target_slot: int) -> void:
-	var target: Dictionary = slots[target_slot]
-	target["extra_sigil"] = source["sigil"]
-	target["cost"] = int(target["cost"]) + ceili(float(source["cost"]) / 2.0)
-	hand = hand.filter(func(c): return c["id"] != source["id"])
-	set_slot(target_slot, target)
-
-
-## Жинлүүрийн шагнал: хамгийн үнэтэй сувгийн хөзрийн зардлыг бууруулна. Бууруулах юм байхгүй бол {}.
+## Жинлүүрийн шагнал: хамгийн үнэтэй сувгийн хөзрийн нүүдлийг UPGRADE_POWER-оор хүчтэй болгоно. Хөзөр байхгүй бол {}.
 func upgrade_card() -> Dictionary:
 	var best := -1
 	for i in slots.size():
-		if int(slots[i].get("cost", 0)) > 0 and (best < 0 or slots[i]["cost"] > slots[best]["cost"]):
+		if int(slots[i].get("cost", 0)) > 0 and int(slots[i].get("upgrades", 0)) < MAX_UPGRADES \
+				and (best < 0 or slots[i]["cost"] > slots[best]["cost"]):
 			best = i
 	if best < 0:
 		return {}
 	var card: Dictionary = slots[best]
-	card["cost"] = maxi(int(card["cost"]) - UPGRADE_DISCOUNT, 0)
 	card["upgrades"] = int(card.get("upgrades", 0)) + 1
 	set_slot(best, card)
 	return card
@@ -215,7 +236,8 @@ func save_state() -> Dictionary:
 		"attack_card": attack_card.duplicate(true), "passes": attack_passes,
 		"targets": hit_targets.map(func(o): return o.player_id),
 		"charge": charge_time, "poison": poison_time, "poison_acc": poison_acc,
-		"sac": sacrifice_charge, "sac_cd": sacrifice_cooldown, "empowered": empowered, "attack_emp": attack_empowered,
+		"heavy_hold": heavy_hold, "attack_power": attack_power, "empowered": empowered, "attack_emp": attack_empowered,
+		"slot_cd": slot_cd.duplicate(), "haste": haste_time, "slam": slam_time, "rise": attack_rise,
 		"slots": slots.duplicate(true), "hand": hand.duplicate(true), "bits": input_bits, "prev_bits": prev_bits,
 	}
 
@@ -248,10 +270,14 @@ func load_state(st: Dictionary) -> void:
 	charge_time = st["charge"]
 	poison_time = st["poison"]
 	poison_acc = st["poison_acc"]
-	sacrifice_charge = st["sac"]
-	sacrifice_cooldown = st["sac_cd"]
+	heavy_hold = st["heavy_hold"]
+	attack_power = st["attack_power"]
 	empowered = st["empowered"]
 	attack_empowered = st["attack_emp"]
+	slot_cd = st["slot_cd"].duplicate()
+	haste_time = st["haste"]
+	slam_time = st["slam"]
+	attack_rise = st["rise"]
 	var saved_slots: Array = st["slots"].duplicate(true)
 	for i in saved_slots.size():
 		if not saved_slots[i].is_empty():
@@ -265,6 +291,39 @@ func has_slot_sigil(sigil: String) -> bool:
 	return slots.any(func(c): return Cards.has_sigil(c, sigil))
 
 
+## Хөзрийн дэлгэц дээр сонгох төрхүүд: assets/fighters/skin<N>_<action>.png (tools/slice_skins.py-ээр
+## «Зургаан үнэгэн дайчны пиксел арт хүснэгт»-ээс хэрчсэн), skin<N>_portrait.png = хөзрийн дэлгэцийн том зураг.
+## color: HUD, эффектийн өнгө. tint: зурагт үржүүлэх өнгө (шинэ зургууд өөрсдөө өнгөтэй тул цагаан).
+const SKINS := [
+	{"name": "Баатар", "sprite": "skin1", "tint": Color(1, 1, 1), "color": Color("e8593c")},
+	{"name": "Сүүдэр алуурчин", "sprite": "skin2", "tint": Color(1, 1, 1), "color": Color("b05ce0")},
+	{"name": "Мөсөн хамгаалагч", "sprite": "skin3", "tint": Color(1, 1, 1), "color": Color("4fa3e8")},
+	{"name": "Хааны баатар", "sprite": "skin4", "tint": Color(1, 1, 1), "color": Color("e8b93c")},
+	{"name": "Ойн анчин", "sprite": "skin5", "tint": Color(1, 1, 1), "color": Color("6fae4a")},
+	{"name": "Лаавын дайчин", "sprite": "skin6", "tint": Color(1, 1, 1), "color": Color("ff8a1a")},
+]
+## Анхдагч төрх: P1 = Баатар, P2 = Мөсөн хамгаалагч.
+const DEFAULT_SKINS := [0, 2]
+
+
+func set_skin(i: int) -> void:
+	skin = posmod(i, SKINS.size())
+	var s: Dictionary = SKINS[skin]
+	sprite_name = s["sprite"]
+	skin_tint = s["tint"]
+	body_color = s["color"]
+	_load_sprites()
+	queue_redraw()
+
+
+func _load_sprites() -> void:
+	sprites = {}
+	for a in SPRITE_ACTIONS:
+		var path := "res://assets/fighters/%s_%s.png" % [sprite_name, a]
+		if ResourceLoader.exists(path):
+			sprites[a] = load(path)
+
+
 func _ready() -> void:
 	# Газрын «snap» нь өмнөх frame-ийн далд төлөвөөс хамаардаг тул rollback-д унтраана (тайз тэгш тул хэрэггүй).
 	floor_snap_length = 0.0
@@ -275,10 +334,7 @@ func _ready() -> void:
 	rect.size = HURT_SIZE
 	shape.shape = rect
 	add_child(shape)
-	for a in SPRITE_ACTIONS:
-		var path := "res://assets/fighters/%s_%s.png" % [sprite_name, a]
-		if ResourceLoader.exists(path):
-			sprites[a] = load(path)
+	_load_sprites()
 
 
 ## Тухайн frame-ийн оролтыг өгнө (main.gd нь sim_step-ийн өмнө дуудна).
@@ -319,8 +375,11 @@ func sim_step(delta: float) -> void:
 	var fall_speed := velocity.y
 	invuln = maxf(invuln - delta, 0.0)
 	hit_flash = maxf(hit_flash - delta, 0.0)
-	sacrifice_cooldown = maxf(sacrifice_cooldown - delta, 0.0)
 	_tick_poison(delta)
+	for i in slot_cd.size():
+		slot_cd[i] = maxf(slot_cd[i] - delta, 0.0)
+	haste_time = maxf(haste_time - delta, 0.0)
+	slam_time = maxf(slam_time - delta, 0.0)
 	_update_drop_through(delta)
 	match state:
 		State.NORMAL:
@@ -334,7 +393,8 @@ func sim_step(delta: float) -> void:
 	_push_apart(delta)
 	move_and_slide()
 	grounded = is_on_floor()
-	_try_ledge_grab()
+	if grounded and not was_on_floor:
+		CardEffects.on_land(self, fall_speed)
 	if grounded and not was_on_floor and fall_speed > 250.0:
 		_fx("land", _feet(), 0.0, clampf(fall_speed / MAX_FALL, 0.0, 1.0), Color.WHITE)
 	was_on_floor = grounded
@@ -350,37 +410,6 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
-## Платформын доод талыг мөргөж гацахгүйн тулд ирмэгт ойртсон бол тайзан дээр гаргана.
-## Шидэгдэж байхад (hitstun) барихгүй.
-func _try_ledge_grab() -> void:
-	if ledge_rect.size == Vector2.ZERO or state == State.HITSTUN or state == State.DEAD or grounded:
-		return
-	var feet: float = global_position.y + HURT_SIZE.y / 2.0
-	if feet <= ledge_rect.position.y or feet > ledge_rect.position.y + LEDGE_GRAB_Y:
-		return
-	var half: float = HURT_SIZE.x / 2.0
-	var edge_x: float
-	var inward: float
-	if absf(global_position.x - ledge_rect.position.x) <= half + LEDGE_GRAB_X:
-		edge_x = ledge_rect.position.x
-		inward = 1.0
-	elif absf(global_position.x - ledge_rect.end.x) <= half + LEDGE_GRAB_X:
-		edge_x = ledge_rect.end.x
-		inward = -1.0
-	else:
-		return
-	global_position = Vector2(edge_x + inward * (half + 2.0), ledge_rect.position.y - HURT_SIZE.y / 2.0 - 1.0)
-	velocity = Vector2.ZERO
-	facing = int(inward)
-	state = State.NORMAL
-	attack_name = ""
-	attack_active = false
-	jumps_left = MAX_JUMPS
-	air_up_used = false
-	fast_fall = false
-	invuln = maxf(invuln, LEDGE_INVULN)
-
-
 func _apply_gravity(delta: float) -> void:
 	var cap := FAST_FALL if fast_fall else MAX_FALL
 	velocity.y = minf(velocity.y + GRAVITY * delta, cap)
@@ -394,19 +423,36 @@ func _update_drop_through(delta: float) -> void:
 
 
 func _state_normal(delta: float) -> void:
-	var dir: float = _axis()
+	# Цохилтын товч: барьж байх үед хөдлөхгүй (хүч цуглуулна), тавихад цохино
+	if heavy_hold < 0.0 and _tapped(BTN_HEAVY):
+		heavy_hold = 0.0
+	if heavy_hold >= 0.0:
+		if _held(BTN_HEAVY) and heavy_hold < HOLD_MAX:
+			heavy_hold = minf(heavy_hold + delta, HOLD_MAX)
+		else:
+			var held := heavy_hold
+			heavy_hold = -1.0
+			if held < TAP_TIME:
+				_start_attack("light")
+			else:
+				_start_attack("heavy")
+				attack_power = held * HOLD_POWER_PER_SEC
+			_apply_gravity(delta)
+			return
+	var charging := heavy_hold >= TAP_TIME
+	var dir: float = 0.0 if charging else _axis()
 	var on_floor := grounded
 	if dir != 0.0:
 		facing = 1 if dir > 0.0 else -1
 		var accel := GROUND_ACCEL if on_floor else AIR_ACCEL
-		velocity.x = move_toward(velocity.x, dir * RUN_SPEED, accel * delta)
+		var speed := RUN_SPEED * (CardEffects.HASTE_SPEED if haste_time > 0.0 else 1.0)
+		velocity.x = move_toward(velocity.x, dir * speed, accel * delta)
 	else:
 		var fr := GROUND_FRICTION if on_floor else AIR_FRICTION
 		velocity.x = move_toward(velocity.x, 0.0, fr * delta)
 
 	# Тусгай нүүдлийг үсрэлтээс өмнө шалгана: үсрэх + тусгай = дээш нүүдэл.
-	# Хаалт барьж байвал тусгай товч нь золиослол (_state_shield) тул нүүдэл гаргахгүй.
-	if _tapped(BTN_SPECIAL) and not _held(BTN_SHIELD) \
+	if not charging and _tapped(BTN_SPECIAL) and not _held(BTN_SHIELD) \
 			and _try_special(on_floor):
 		_apply_gravity(delta)
 		return
@@ -428,11 +474,7 @@ func _state_normal(delta: float) -> void:
 		elif velocity.y > 0.0:
 			fast_fall = true
 
-	if _tapped(BTN_LIGHT):
-		_start_attack("light")
-	elif _tapped(BTN_HEAVY):
-		_start_attack("heavy")
-	elif on_floor and _held(BTN_SHIELD):
+	if not charging and heavy_hold < 0.0 and on_floor and _held(BTN_SHIELD):
 		state = State.SHIELD
 	_apply_gravity(delta)
 
@@ -440,24 +482,8 @@ func _state_normal(delta: float) -> void:
 func _state_shield(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, 0.0, GROUND_FRICTION * delta)
 	_apply_gravity(delta)
-	if _held(BTN_SPECIAL) and sacrifice_cooldown <= 0.0 and not empowered:
-		sacrifice_charge += delta
-		if sacrifice_charge >= SACRIFICE_HOLD:
-			_sacrifice()
-	else:
-		sacrifice_charge = 0.0
 	if not _held(BTN_SHIELD) or not grounded:
 		state = State.NORMAL
-		sacrifice_charge = 0.0
-
-
-func _sacrifice() -> void:
-	damage += SACRIFICE_COST
-	empowered = true
-	sacrifice_charge = 0.0
-	sacrifice_cooldown = SACRIFICE_COOLDOWN
-	hit_flash = 0.15
-	_fx("sacrifice", global_position, 0.0, 1.0, Color.WHITE)
 
 
 ## Чиглэл → суваг: үсрэх товч дарсан = дээш, зүүн/баруун = хажуу, бусад = дунд.
@@ -471,13 +497,24 @@ func _try_special(on_floor: bool) -> bool:
 	var card: Dictionary = slots[slot]
 	if card.is_empty():
 		return false
-	if not on_floor and slot != Cards.Slot.UP and not Cards.has_sigil(card, "airborne"):
+	if not on_floor and slot != Cards.Slot.UP and not CardEffects.airborne_ok(card):
 		return false
-	if not on_floor and slot == Cards.Slot.UP:
+	# Cooldown: дээш суваг агаарт (тайз руу буцах) нэг удаа cooldown-оос үл хамааран ашиглагдана
+	var recovery: bool = not on_floor and slot == Cards.Slot.UP
+	if slot_cd[slot] > 0.0 and not recovery:
+		# Cooldown: юу ч болохгүй мэт санагдахгүйн тулд үлдсэн секундийг харуулна
+		if not silent:
+			cooldown_denied.emit(self, slot_cd[slot])
+		return false
+	if recovery:
 		if air_up_used:
 			return false
 		air_up_used = true
+	slot_cd[slot] = CardEffects.cooldown(card)
 	_start_attack(Cards.SLOT_MOVES[slot], card)
+	CardEffects.on_attack_start(self, card)
+	if not silent:
+		skill_used.emit(self, card)
 	return true
 
 
@@ -487,25 +524,32 @@ func _start_attack(move_name: String, card: Dictionary = {}) -> void:
 		facing = 1 if dir > 0.0 else -1
 	attack_name = move_name
 	attack_card = card
-	attack_passes = 2 if Cards.has_sigil(card, "double") else 1
+	attack_passes = CardEffects.passes(card)
 	attack_empowered = empowered
 	empowered = false
+	attack_power = 1.0
 	attack_time = 0.0
 	attack_active = false
 	charge_time = 0.0
 	hit_targets.clear()
 	state = State.ATTACK
-	_fx("swing", global_position, facing, clampf(float(moves[move_name]["damage"]) / 16.0, 0.2, 1.0), Color.WHITE)
+	attack_rise = 0.0
+	var m: Dictionary = moves[move_name]
+	if grounded and m.has("ground_rise"):
+		var rise: Vector2 = m["ground_rise"]
+		velocity = Vector2(rise.x * facing, rise.y)
+		attack_rise = float(m.get("rise_time", 0.4))
+		_fx("jump", _feet(), 0.0, 1.0, Color.WHITE)
+		return
+	_fx("swing", global_position, facing, clampf(float(m["damage"]) / 16.0, 0.2, 1.0), Color.WHITE)
 
 
 func _startup(m: Dictionary) -> float:
-	var s: float = m["startup"]
-	return s * 0.5 if Cards.has_sigil(attack_card, "quick") else s
+	return float(m["startup"]) * CardEffects.startup_mult(attack_card)
 
 
 func _is_armored() -> bool:
-	# «Хуяг» sigil эсвэл нүүдэл өөрөө хуягтай (Бухын давхилт)
-	if state != State.ATTACK or not (Cards.has_sigil(attack_card, "armor") or moves[attack_name].get("armor", false)):
+	if state != State.ATTACK or not CardEffects.armored(attack_card, moves[attack_name]):
 		return false
 	var m: Dictionary = moves[attack_name]
 	return attack_time < _startup(m) + float(m["active"])
@@ -513,6 +557,13 @@ func _is_armored() -> bool:
 
 func _state_attack(delta: float) -> void:
 	var m: Dictionary = moves[attack_name]
+	# Нүүдлийн өмнөх нисэлт (ground_rise): дээш гарах хооронд цохилт идэвхгүй, дуусахад нүүдэл эхэлнэ
+	if attack_rise > 0.0:
+		attack_rise -= delta
+		_apply_gravity(delta)
+		if attack_rise <= 0.0:
+			_fx("swing", global_position, facing, clampf(float(m["damage"]) / 16.0, 0.2, 1.0), Color.WHITE)
+		return
 	var startup := _startup(m)
 	var active: float = m["active"]
 	var recovery: float = m["recovery"]
@@ -597,9 +648,9 @@ func _tick_poison(delta: float) -> void:
 		return
 	poison_time -= delta
 	poison_acc += delta
-	if poison_acc >= POISON_TICK:
-		poison_acc -= POISON_TICK
-		damage += POISON_DAMAGE
+	if poison_acc >= CardEffects.POISON_TICK:
+		poison_acc -= CardEffects.POISON_TICK
+		damage += CardEffects.POISON_DAMAGE
 	if poison_time <= 0.0:
 		poison_time = 0.0
 		poison_acc = 0.0
@@ -621,9 +672,8 @@ func _counter(attacker) -> void:
 	attacker.attack_active = false
 	attacker.velocity = Vector2(-attacker.facing * 120.0, -120.0)
 	attacker.hit_flash = 0.2
-	# «Өшөө»: амжилттай бултвал дараагийн цохилт хүчирхэгжинэ
-	if Cards.has_sigil(attack_card, "revenge"):
-		empowered = true
+	CardEffects.on_counter(self, attack_card)
+	_skill_impact(attacker.global_position)
 	_fx("break", attacker.global_position, facing, 0.8, Color.WHITE)
 	_freeze_both(attacker, HITSTOP_MAX)
 
@@ -656,6 +706,11 @@ func _push_apart(delta: float) -> void:
 func _fx(kind: String, pos: Vector2, dir: float, strength: float, color: Color) -> void:
 	if not silent:
 		fx.emit(kind, pos, dir, strength, color)
+
+
+func _skill_impact(pos: Vector2) -> void:
+	if not silent and not attack_card.is_empty():
+		skill_impact.emit(attack_card, pos, facing)
 
 
 func _feet() -> Vector2:
@@ -695,14 +750,16 @@ func take_hit(attacker, m: Dictionary) -> void:
 	if _is_shelled():
 		# Хясаа: юу ч нэвтрэхгүй, цохисон хүн ухарна
 		attacker.velocity.x = -attacker.facing * SHELL_PUSH
+		_skill_impact(global_position)
 		hit_flash = 0.05
 		_fx("block", global_position + Vector2(attacker.facing * -14.0, -6.0), attacker.facing, 0.5, Color.WHITE)
 		_freeze_both(attacker, HITSTOP_MIN)
 		return
 	var card: Dictionary = attacker.attack_card
 	if state == State.SHIELD:
-		if Cards.has_sigil(card, "guard_break"):
+		if CardEffects.breaks_guard(card):
 			_break_shield()
+			attacker._skill_impact(global_position)
 			_fx("break", global_position, attacker.facing, 1.0, Color.WHITE)
 			_freeze_both(attacker, HITSTOP_MAX)
 			return
@@ -711,40 +768,44 @@ func take_hit(attacker, m: Dictionary) -> void:
 		_fx("block", global_position + Vector2(attacker.facing * -14.0, -6.0), attacker.facing, 0.4, Color.WHITE)
 		_freeze_both(attacker, HITSTOP_MIN)
 		return
-	var dealt: float = float(m["damage"]) * (EMPOWER_DAMAGE if attacker.attack_empowered else 1.0) * attacker.charge_mult()
-	if Cards.has_sigil(card, "fury"):
-		dealt *= FURY_DAMAGE
+	var dealt: float = float(m["damage"]) * (EMPOWER_DAMAGE if attacker.attack_empowered else 1.0) * attacker.charge_mult() \
+		* attacker.attack_power * CardEffects.damage_mult(card)
 	damage += dealt
+	attacker._skill_impact(global_position)
 	damaged.emit(self, attacker, dealt)
-	if Cards.has_sigil(card, "poison"):
-		poison_time = POISON_TIME
-	if has_slot_sigil("thorns"):
-		attacker.damage += 2.0
+	CardEffects.on_hit(attacker, self, card)
 	if _is_armored():
 		hit_flash = 0.12
 		_fx("hit", global_position, attacker.facing, 0.3, body_color.lightened(0.5))
 		_freeze_both(attacker, HITSTOP_MIN)
 		return
-	var kb: float = (float(m["base_kb"]) * KB_BASE + damage * float(m["kb_scale"]) * KB_GROWTH) * attacker.charge_mult()
-	if Cards.has_sigil(card, "heavy"):
-		kb *= 1.4
+	var kb: float = knockback(m, damage) * attacker.charge_mult()
+	kb *= CardEffects.kb_mult(card)
 	if attacker.attack_empowered:
 		kb *= EMPOWER_KB
+	kb *= 1.0 + (attacker.attack_power - 1.0) * HOLD_KB_SHARE
 	var ang: float = deg_to_rad(float(m["angle"]))
 	velocity = Vector2(cos(ang) * attacker.facing, sin(ang)) * kb
-	hitstun_time = clampf(kb / 900.0, 0.18, 0.7)
+	hitstun_time = clampf(kb / HITSTUN_DIV, HITSTUN_MIN, HITSTUN_MAX)
 	state = State.HITSTUN
+	heavy_hold = -1.0
 	air_up_used = false
 	attack_name = ""
 	attack_active = false
 	hit_flash = 0.12
 	fast_fall = false
+	CardEffects.after_launch(attacker, self, card)
 	var strength := clampf(kb / 1100.0, 0.15, 1.0)
 	_fx("hit", global_position, attacker.facing, strength, body_color.lightened(0.55))
 	_freeze_both(attacker, lerpf(HITSTOP_MIN, HITSTOP_MAX, strength))
 
 
 ## Цохилт тусахад цохисон ба цохиулсан хоёрыг хамт царцаана.
+## Шидэлтийн хүч (хурд, px/с): нүүдлийн суурь + одоогийн хувиас хурдсан өсөх хэсэг.
+static func knockback(m: Dictionary, dmg: float) -> float:
+	return float(m["base_kb"]) * KB_BASE + dmg * float(m["kb_scale"]) * KB_GROWTH * (1.0 + dmg / KB_CURVE)
+
+
 func _freeze_both(attacker, duration: float) -> void:
 	hitstop = duration
 	attacker.hitstop = duration
@@ -782,7 +843,12 @@ func respawn(pos: Vector2) -> void:
 	poison_time = 0.0
 	poison_acc = 0.0
 	empowered = false
-	sacrifice_charge = 0.0
+	slot_cd = [0.0, 0.0, 0.0]
+	haste_time = 0.0
+	slam_time = 0.0
+	attack_rise = 0.0
+	heavy_hold = -1.0
+	attack_power = 1.0
 	set_collision_mask_value(ONE_WAY_LAYER, true)
 	visible = true
 
@@ -869,11 +935,34 @@ func _celebrate_phase() -> float:
 	return fmod(Time.get_ticks_msec() / 1000.0 * 1.6, 1.0)
 
 
+## Зураг ба сүнс нэг шилжилт, хазайлт, хэмжээгээр дүрийн төвийг олно.
+func _sprite_transform() -> Transform2D:
+	var pose := _pose()
+	var size: Vector2 = pose["scale"]
+	size.x *= facing
+	return Transform2D(pose["rot"] * facing, size, 0.0, _feet() - global_position + pose["offset"])
+
+
+func visual_center() -> Vector2:
+	var tex: Texture2D = sprites.get(_sprite_action())
+	if not tex:
+		return global_position
+	return to_global(_sprite_transform() * Vector2(0, -tex.get_height() * 0.5))
+
+
 func _draw() -> void:
 	if empowered or (state == State.ATTACK and attack_empowered):
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 120.0)
 		draw_circle(Vector2(0, -4), 42.0, Color(1.0, 0.75, 0.2, 0.18 + 0.14 * pulse))
-	# Тусгай чадварын дохио: бултах цонх (цэнхэр цагираг), хүч цуглуулах (алтан), хясаа (саарал бөмбөлөг), хор (ногоон)
+	# Тусгай чадварын дохио: бултах цонх (цэнхэр цагираг), хүч цуглуулах (алтан), хясаа (саарал бөмбөлөг), хор (ногоон),
+	# хуяг (алтан хүрээ), хурдан (араас нь хурдны зураас)
+	if _is_armored():
+		draw_rect(Rect2(-HURT_SIZE / 2.0 - Vector2(6, 6), HURT_SIZE + Vector2(12, 12)), Color(1.0, 0.82, 0.3, 0.9), false, 3.0)
+	if haste_time > 0.0:
+		var a := minf(haste_time / CardEffects.HASTE_TIME, 1.0)
+		for k in 3:
+			var y := -20.0 + k * 16.0
+			draw_line(Vector2(-facing * 26.0, y), Vector2(-facing * (48.0 + k * 8.0), y), Color(0.85, 1.0, 0.75, 0.6 * a), 3.0)
 	if _is_countering():
 		draw_arc(Vector2(0, -4), 44.0, 0.0, TAU, 32, Color(0.6, 0.9, 1.0, 0.9), 3.0)
 	if charge_time > 0.0 and _move_kind() == "charge":
@@ -885,20 +974,21 @@ func _draw() -> void:
 	if poison_time > 0.0:
 		var pp := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)
 		draw_arc(Vector2(0, -4), 36.0, 0.0, TAU, 28, Color(0.45, 0.95, 0.35, 0.35 + 0.35 * pp), 2.0)
-	if sacrifice_charge > 0.0:
-		var t := sacrifice_charge / SACRIFICE_HOLD
-		draw_arc(Vector2(0, -4), 48.0, -PI / 2.0, -PI / 2.0 + TAU * t, 40, Color(0.9, 0.15, 0.2), 4.0)
+	if heavy_hold >= TAP_TIME:
+		# Цохилтын хүч цуглуулж байна: алтан гэрэл томорч, цагираг дүүрнэ
+		var k: float = heavy_hold / HOLD_MAX
+		draw_circle(Vector2(0, -4), 18.0 + 30.0 * k, Color(1.0, 0.75, 0.2, 0.15 + 0.3 * k))
+		draw_arc(Vector2(0, -4), 48.0, -PI / 2.0, -PI / 2.0 + TAU * k, 40, Color(1.0, 0.85, 0.3), 4.0)
 	var tex: Texture2D = sprites.get(_sprite_action())
 	if tex:
-		var m := Color.WHITE
+		var m := skin_tint
 		if invuln > 0.0 and int(invuln * 10.0) % 2 == 0:
 			m.a = 0.45
 		if hit_flash > 0.0:
 			m = Color(2.5, 2.5, 2.5)
 		# Зураг баруун тийш харсан. Нэг төлөвт нэг л зураг тул хөдөлгөөнийг хөлийг тулгуур болгон
 		# хэмжээ, хазайлтаар дүрсэлнэ (_pose).
-		var pose := _pose()
-		draw_set_transform(_feet() - global_position + pose["offset"], pose["rot"] * facing, Vector2(facing * pose["scale"].x, pose["scale"].y))
+		draw_set_transform_matrix(_sprite_transform())
 		draw_texture(tex, Vector2(-tex.get_width() / 2.0, -tex.get_height()), m)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:

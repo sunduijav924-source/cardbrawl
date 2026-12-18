@@ -7,6 +7,7 @@ signal finished
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const Cards := preload("res://scripts/cards.gd")
+const Fighter := preload("res://scripts/fighter.gd")
 
 const ROW_SIZE := Vector2(640, 100)
 const ROW_GAP := 8.0
@@ -32,7 +33,7 @@ func _process(_delta: float) -> void:
 		cursor = posmod(cursor - 1, options.size())
 	if Input.is_action_just_pressed("p1_down"):
 		cursor = posmod(cursor + 1, options.size())
-	if Input.is_action_just_pressed("p1_light") or Input.is_action_just_pressed("ui_accept"):
+	if Input.is_action_just_pressed("p1_heavy") or Input.is_action_just_pressed("ui_accept"):
 		choose(cursor)
 	queue_redraw()
 
@@ -47,11 +48,9 @@ func choose(index: int) -> void:
 	queue_free()
 
 
+## Өөрийн хөзрийн нийт хувь = өөрийн эхлэх damage (унах хувь).
 func _start_damage() -> int:
-	var total := 0
-	for c in run.slots:
-		total += int(c["cost"])
-	return total
+	return Cards.total_cost(run.slots)
 
 
 func _draw() -> void:
@@ -80,7 +79,7 @@ func _draw() -> void:
 			draw_string(font, Vector2(text_x, y + 24 + l * 22), lines[l][0], HORIZONTAL_ALIGNMENT_LEFT,
 				x + ROW_SIZE.x - 14.0 - text_x, PixelFont.SMALL, lines[l][1])
 		y += ROW_SIZE.y + ROW_GAP
-	draw_string(font, Vector2(0, 690), load("res://scripts/controls.gd").fmt("{jump}/{down}: сонгох     {light}: батлах"),
+	draw_string(font, Vector2(0, 690), load("res://scripts/controls.gd").fmt("{jump}/{down}: сонгох     {heavy}: батлах"),
 		HORIZONTAL_ALIGNMENT_CENTER, size.x, PixelFont.SMALL, Color(1, 1, 1, 0.7))
 
 
@@ -91,18 +90,18 @@ func _describe(o: Dictionary) -> Array:
 	if o.get("upgrade", false):
 		var t: int = run.upgrade_target()
 		var c: Dictionary = run.slots[t]
-		var new_cost: int = maxi(int(c["cost"]) - run.UPGRADE_DISCOUNT, 0)
-		var risk: Array = Cards.risk_text(start, start - (int(c["cost"]) - new_cost))
+		var pct := int(Fighter.UPGRADE_POWER * 100.0)
 		return [["Сайжруулалт: %s" % Cards.display_name(c), Color.WHITE],
-			["Хөзрийн зардал %d%% → %d%% болж буурна" % [c["cost"], new_cost], grey],
-			["Хөзөр, нүүдэл нь хэвээр. Зөвхөн чамайг эмзэг биш болгоно", grey],
-			["Эхлэх %d%% → %d%% %s" % [start, start - (int(c["cost"]) - new_cost), risk[0]], risk[1]]]
+			["Нүүдлийн damage +%d%% (сайжруулалт бүрд)" % pct, grey],
+			["Хувь нь %d%% хэвээр — таны унах хувь өөрчлөгдөхгүй" % c["cost"], grey],
+			["Таны унах хувь %d%%" % start, Color(1, 1, 1, 0.6)]]
 	var slot: int = o["slot"]
 	var old: Dictionary = run.slots[slot]
 	var sigil: Dictionary = Cards.SIGILS[o["sigil"]]
 	var new_start: int = start - int(old["cost"]) + int(o["cost"])
-	var risk: Array = Cards.risk_text(start, new_start)
-	return [["%s   ·   %s (%s)   ·   %d%%" % [Cards.display_name(o), Cards.SLOT_NAMES[slot], Cards.slot_input(slot), o["cost"]], Color.WHITE],
+	var risk: Array = Cards.pressure_text(start, new_start)
+	var star := "★ ОНЦГОЙ  " if Cards.is_special(o) else ""
+	return [["%s%s   ·   %s   ·   %d%%" % [star, Cards.display_name(o), Cards.slot_input(slot), o["cost"]], Color.WHITE],
 		["Нүүдэл: %s" % Cards.move_desc(o), grey],
 		["Sigil: %s — %s" % [sigil["name"], sigil["desc"]], grey],
-		["Солих: %s. Эхлэх %d%% → %d%% %s" % [old["name"], start, new_start, risk[0]], risk[1]]]
+		["Солих: %s. Таны унах хувь %d%% → %d%% %s" % [old["name"], start, new_start, risk[0]], risk[1]]]

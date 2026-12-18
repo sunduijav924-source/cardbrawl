@@ -15,7 +15,6 @@ extends RefCounted
 ##   ["bye"]                             гарч байна
 
 const FighterScript := preload("res://scripts/fighter.gd")
-const CardPick := preload("res://scripts/card_pick.gd")
 
 ## Өөрийн оролт хэдэн frame-ийн дараа хэрэгжих вэ (rollback-ийг цөөлнө, 2 frame ≈ 33 мс).
 const INPUT_DELAY := 2
@@ -265,6 +264,7 @@ func start_draft() -> void:
 	await picker.finished
 	picker = null
 	drafting = false
+	main.show_start_score()
 
 
 func _apply_pending_draft() -> void:

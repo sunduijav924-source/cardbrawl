@@ -1,8 +1,8 @@
 extends Node2D
-## Сургалт: бодит тоглоом шиг хөзрийн дэлгэцээс эхэлнэ. Хөтлөгч 10 хөзрийг нэг нэгээр нь тайлбарлаж,
-## тоглогч 3 хөзрөө сонгоод тэр хөзрүүдээрээ тайзан дээр хийж үзнэ.
+## Сургалт (13 богино алхам): алхам бүр нэг өгүүлбэр, дэлгэцийн тухайн хэсгийг (хөзөр, суваг, хувь, товч, HUD)
+## тодруулж сумаар заана. Хөзрийн дэлгэцээс эхэлж, 3 хөзрөө сонгоод тайзан дээр хийж үзнэ.
 ## Алхам бүр: гарчиг, текст, бэлтгэл (enter), биелсэн эсэх (check). check-гүй алхам нь тайлбар:
-## Enter эсвэл J дарж үргэлжлүүлнэ. Сүүлийн алхам нь хялбар компьютертэй жинхэнэ тулаан.
+## Enter эсвэл цохилтын товч дарж үргэлжлүүлнэ. Сүүлийн алхам нь хялбар компьютертэй жинхэнэ тулаан.
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const FighterScript := preload("res://scripts/fighter.gd")
@@ -12,34 +12,28 @@ const Game := preload("res://scripts/game.gd")
 const Controls := preload("res://scripts/controls.gd")
 const CardGrid := preload("res://scripts/card_grid.gd")
 
-## Сонголт хийхээс өмнөх түр хөзөр (HUD хоосон харагдахгүйн тулд): суваг (дунд, хажуу, дээш) + гар.
+## Сонголт хийхээс өмнөх түр хөзөр (HUD хоосон харагдахгүйн тулд): 3 суваг ({special}, {left}/{right}+{special}, {jump}+{special}) + гар.
 const P1_DECK := ["fox", "snake", "rabbit", "turtle", "bull", "deer"]
 const P2_DECK := ["turtle", "bear", "wolf", "falcon", "hedgehog", "fox"]
 const CHARS_PER_SEC := 60.0
+## «Хөзрийн дэлгэрэнгүй» алхамд заах хөзөр.
+const PEEK_CARD := "fox"
 const DONE_PAUSE := 1.3
-const FINAL_STOCKS := 2
-const FINAL_AI_DIFFICULTY := 0.4
 const DUMMY_SPOT := Vector2(800, 380)
-const PANEL := Rect2(150, 566, 980, 144)
-## Хөзрийн дэлгэцийн үед самбар дээд талд.
-const PANEL_TOP := Rect2(150, 2, 980, 88)
-## Хөзөр тус бүрийн тайлбар (хөзрийн дэлгэцийн дарааллаар харуулна).
-const CARD_TOUR := {
-	"falcon": "Шонхор — агаарын анчин. Агаарт байхдаа ч ашиглаж болно: доош шумбаж дайсныг доош нь цохино.\nТайзны гадна байгаа дайсныг доош унагаж дуусгахад хамгийн тохиромжтой. Маш хямд.",
-	"fox": "Үнэг — бултах. Дарсны дараа 0.3 секунд дайсан цохивол бултаад ард нь гарч, түүнийг ухаан алдуулна.\nЦаг тааруулж чадвал хамгийн аюултай хөзөр. Буруу мөчид дарвал чи өөрөө нээлттэй үлдэнэ.",
-	"turtle": "Яст мэлхий — хясаа. Хясаандаа нуугдаж 0.8 секунд ямар ч цохилт нэвтрэхгүй, цохисон хүн ухарна.\nДайсны хүчтэй цохилт ирэх мөчид нуугд. Хаалт эвдэгч (Бух) ч нэвтэлж чадахгүй. Хямд, тэсвэртэй.",
-	"hedgehog": "Зараа — өргөстэй бөмбөлөг. Бөмбөлөг болж урагш өнхөрч дайсныг мөргөнө.\nSigil: чамайг цохисон хүн бүр өргөсөнд хатгуулж 2% авна. Ойрын тулаанд дайсныг шийтгэнэ.",
-	"snake": "Могой — хорт хазалт. Хол хүрэх хурдан хазалт, хазуулсан дайсан 3 секундэд хордож 6% нэмж авна.\nХэд хэдэн удаа хазаж хорыг шинэчилж байвал дайсны damage тасралтгүй өснө.",
-	"bear": "Баавгай — хүч цуглуулах. Товчоо барьж байгаад тавь: удаан барих тусам хүчтэй (1 секундэд 2 дахин).\nДайсан ухаан алдсан эсвэл буух мөчид бүрэн хүчээр цохиж KO хий.",
-	"bull": "Бух — хуягт давхилт. Урагш давхиж байхдаа цохиулсан ч шидэгдэхгүй.\nSigil: хаалтыг эвдэж дайсныг мэдээ алдуулна. Хүчтэй ч үнэтэй (18%).",
-	"wolf": "Чоно — үсэрч дайрах. Урагш налуу үсэрч дайсныг газар унагаана, «Хоёр дахин» sigil-ээр хоёр удаа үсэрнэ.\nХол байгаа дайсан руу хурдан ойртож довтлоход тохиромжтой. Тэнцвэртэй, хямд.",
-	"rabbit": "Туулай — сэргэлт. Хамгийн өндөр өргөж, агаарын үсрэлтийг дахин сэргээнэ.\nТайзнаас унахаас айдаг бол дээш сувагтаа энийг тавь. Цохилт нь сул.",
-	"deer": "Буга — эвэрт шидэлт. Урагш алхаж эвэрээр дайсныг шууд дээш хүчтэй шиднэ.\nДайсны damage өндөр болсон үед дээд хил рүү шидэж KO хийхэд хамгийн сайн.",
-}
+## Самбар: богино (1–2 мөр). Тодруулсан хэсэг дээд талд бол доор, доод талд бол дээр гарна.
+## Өндөр нь текстээс хамаарна (_panel_rect): PANEL нь доод ирмэгээрээ, бусад нь дээд ирмэгээрээ байрлана.
+const PANEL := Rect2(190, 596, 900, 84)
+const PANEL_UP := Rect2(190, 160, 900, 84)
+## Хөзрийн дэлгэцийн үед самбар дээд талд; заасан хэсэг дээд талд байвал дунд хэсэгт.
+const PANEL_TOP := Rect2(150, 2, 980, 84)
+const PANEL_MID := Rect2(150, 330, 980, 84)
+## Тайлбарын текстийн хэмжээ (гарчиг, явц нь SMALL).
+const TEXT_SIZE := PixelFont.MEDIUM
 const ACCENT := Color(1.0, 0.78, 0.35)
 ## HUD-ийн тодруулах хэсгүүд (дэлгэцийн координат).
 const HUD_CARDS := Rect2(34, 76, 180, 68)
-const HUD_BALANCE := Rect2(430, 4, 420, 80)
+## Эцсийн тулаанд зорилгын бичиг хэдэн секунд харагдаад алга болно (тулаан, хөзрийн дэлгэцийг таглахгүй).
+const FIGHT_BANNER_TIME := 4.0
 
 var main
 var p1
@@ -62,6 +56,9 @@ var picker_started := false
 var grid
 var dummy_clock := 0
 var ui: Control
+## «Таны хөзрүүд» алхамд ашигласан тусгай нүүдлүүд.
+var specials_used := {}
+var fight_time := 0.0
 
 
 ## Сургалтын тогтмол хөзрүүд (main.gd тулаанч үүсгэхэд дуудна).
@@ -100,62 +97,79 @@ func setup(main_) -> void:
 
 
 func _make_steps() -> Array:
-	var out: Array = [
-		{"title": "Тавтай морил", "enter": _open_grid, "grid": true,
-			"text": "…Шинэ тоглогч ирлээ. Энд хөзөр хүчийг чинь тодорхойлно, цус бол үнэ нь.\nТулаан бүр хөзөр сонгохоос эхэлдэг. Эхлээд хөзрүүдтэй танилцъя."},
-		{"title": "Хөзөр гэж юу вэ", "grid": true, "enter": _tour_card.bind(""),
-			"text": "Хөзөр бүр нэг тусгай нүүдэл ба нэг sigil (нэмэлт чадвар)-тай. Чамд 3 суваг бий: Дунд ({special}), Хажуу ({left}/{right} + {special}), Дээш ({jump} + {special}).\nХөзрийн доорх % нь «цус»: сонгосон 3 хөзрийн нийлбэр = амь бүрийн эхлэх damage. Хүчтэй хөзөр = эмзэг."},
-	]
-	var order: Array = Cards.CARDS.keys()
-	order.sort_custom(func(a, b):
-		var ca: Dictionary = Cards.CARDS[a]
-		var cb: Dictionary = Cards.CARDS[b]
-		return ca["slot"] < cb["slot"] or (ca["slot"] == cb["slot"] and (ca["cost"] < cb["cost"] or (ca["cost"] == cb["cost"] and a < b))))
-	for k in order.size():
-		var id: String = order[k]
-		out.append({"title": "Хөзөр %d / %d: %s" % [k + 1, order.size(), Cards.CARDS[id]["name"]], "grid": true,
-			"enter": _tour_card.bind(id), "text": CARD_TOUR.get(id, Cards.MOVES[Cards.CARDS[id]["move"]].get("desc", ""))})
-	out.append_array([
-		{"title": "Хөзрөө сонго", "grid": true, "enter": _start_draft, "check": _check_draft,
-			"text": "Одоо 3 хөзрөө сонго: хөзөр дээр {light}, дараа нь доороос суваг сонгоод ({left}/{right}) дахин {light}.\nЯмар ч хөзрийг ямар ч сувагт тавьж болно. {shield} — буцаах.\nЗөвлөгөө: дээш сувагт өргөдөг хөзөр (Туулай, Чоно) тавивал тайз руу буцахад амар."},
-		{"title": "Хөдөлгөөн", "check": _check_move, "progress": func(): return "%d / 2" % sub,
-			"text": "{left} / {right} — алхах. Тэмдэг рүү оч."},
-		{"title": "Үсрэлт", "check": _check_on_side_platform,
-			"text": "{jump} — үсрэх, агаарт дахин {jump}. Баруун дээд тавцан дээр гар."},
-		{"title": "Доош буух", "check": _check_on_main,
-			"text": "Тавцан дээр {down} — доош буух. Чулуун тайз руу буу."},
-		{"title": "Хөнгөн цохилт", "enter": _show_dummy, "check": func(): return hits.get("light", 0) >= 3,
-			"progress": func(): return "%d / 3" % hits.get("light", 0),
-			"text": "{light} — хөнгөн цохилт. Хүүхэлдэйг 3 удаа цохи."},
-		{"title": "Хүнд цохилт", "check": func(): return hits.get("heavy", 0) >= 2,
-			"progress": func(): return "%d / 2" % hits.get("heavy", 0),
-			"text": "{heavy} — хүнд цохилт: удаан ч хүчтэй. 2 удаа цохи."},
-		{"title": "Damage %", "enter": _prepare_ko, "check": func(): return p2_kos >= 1,
-			"text": "Цохиулах тусам % өсч, улам хол нисдэг болно.\nХүүхэлдэйг тайзнаас шид."},
+	return [
+		# Хөзрийн дэлгэц: 3 хурдан тайлбар (Enter), дараа нь сонголт. Алхам бүр дэлгэцийн тухайн хэсэг рүү сумаар заана.
+		{"title": "Хөзрүүд", "enter": _open_grid, "grid": true, "box": _box_cards,
+			"text": "Эдгээр бол хөзрүүд. Хөзөр бүр нэг тусгай чадвартай — дээр нь дарвал тайлбар гарна."},
+		{"title": "Хөзрийн дэлгэрэнгүй", "grid": true, "enter": _start_peek, "check": _check_peek, "box": _box_peek,
+			"text": "%s хөзөр дээр дарж дэлгэрэнгүйг нь үз (эсвэл курсороор очоод {heavy})." % Cards.CARDS[PEEK_CARD]["name"]},
+		{"title": "Сувгууд", "grid": true, "enter": _end_peek, "box": _box_slots,
+			"text": "3 хөзрөө эдгээр сувагт тавина. Тулаанд: {special} · {left}/{right}+{special} · {jump}+{special}."},
+		{"title": "Дайснаа унагаах хувь", "grid": true, "box": func(): return Rect2(270, 82, 400, 100),
+			"text": "Хөзрүүдийн хувийн нийлбэр. Тулаанд дайсны «Унагах»-д гарна: хүчтэй хөзөр = эмзэг."},
+		{"title": "Хөзрөө сонго", "grid": true, "enter": _start_draft, "check": _check_draft, "box": func(): return CardGrid.RECOMMEND_RECT,
+			"text": "Хөзрөө суваг руу чирж тавь, эсвэл «★ Санал болгох». Дараа нь «Үргэлжлүүлэх»."},
+		# Тулаан
+		{"title": "Товчнууд", "box": func(): return Rect2(150, 684, 980, 32),
+			"text": "Доорх мөр бол товчны заавар — мартвал эндээс хар. H товч нууна."},
+		{"title": "Цохилт", "enter": _show_dummy, "check": func(): return hits.get("light", 0) >= 2 and hits.get("heavy", 0) >= 1,
+			"progress": func(): return "хөнгөн %d / 2 · хүнд %d / 1" % [mini(hits.get("light", 0), 2), mini(hits.get("heavy", 0), 1)],
+			"text": "{heavy} богино = хөнгөн, барьж тавих = хүчтэй. Хөнгөн ×2, хүчтэй ×1."},
+		{"title": "Унагах хувь", "enter": _prepare_ko, "check": func(): return p2_kos >= 1, "box": func(): return Rect2(36, 20, 380, 48),
+			"text": "Энэ бол таны «Унагах» хувь. Өндөр бол дайсан хол нисдэг. Хүүхэлдэйг тайзнаас шид!"},
 		{"title": "Хаалт", "enter": _start_dummy_attack, "check": func(): return fx_counts.get("block", 0) >= 3,
 			"progress": func(): return "%d / 3" % fx_counts.get("block", 0),
-			"text": "{shield} барих — хаалт. Хүүхэлдэйн 3 цохилтыг хаа."},
-		{"title": "Таны хөзөр: Дунд", "enter": _show_dummy, "check": _check_special.bind("special_neutral"), "highlight": HUD_CARDS,
-			"text_fn": _special_text.bind(0, "{special}")},
-		{"title": "Таны хөзөр: Хажуу", "enter": _show_dummy, "check": _check_special.bind("special_side"), "highlight": HUD_CARDS,
-			"text_fn": _special_text.bind(1, "{left}/{right} + {special}")},
-		{"title": "Таны хөзөр: Дээш", "enter": _show_dummy, "check": _check_special.bind("special_up"), "highlight": HUD_CARDS,
-			"text_fn": _special_text.bind(2, "{jump} + {special}")},
-		{"title": "Цусны зардал", "highlight": HUD_CARDS, "text_fn": _blood_text},
+			"text": "{shield} барь — хаалт. 3 цохилт хаа."},
+		{"title": "Таны хөзрүүд", "enter": _show_dummy, "check": func(): return specials_used.size() >= 3, "box": func(): return HUD_CARDS,
+			"progress": func(): return "%d / 3" % specials_used.size(), "text_fn": _specials_text},
 		{"title": "Сэргэлт", "enter": _start_recovery, "check": _check_recovery,
-			"text": "Чамайг тайзнаас шиднэ. {jump}, {jump}, дараа нь {jump} + {special} — тайз руу буц.\nИрмэгт ойртвол автоматаар барина."},
-		{"title": "Золиослол", "enter": _start_sacrifice, "check": _check_sacrifice,
-			"progress": func(): return "%d / 2" % sub,
-			"text": "{shield} барьж {special}-ийг 1с барь — золиослол: 15% damage, дараагийн цохилт ×1.5.\nЗолиослоод хүүхэлдэйг цохи."},
-		{"title": "Хөзрийн үе", "enter": _start_card_phase, "check": _check_card_phase, "grid": true,
-			"text": "Амь алдах бүрд бүх хөзрөөс сонгоно: хөзөр дээр {light}, дараа нь суваг ({left}/{right}) ба «Солих» эсвэл «Нэгтгэх» ({jump}/{down}) — {light}.\n«Нэгтгэх» нь хөзрийн sigil-ийг суваг дахь хөзөрт нэмнэ. «Солихгүй» ч болно."},
-		{"title": "Жинлүүр", "highlight": HUD_BALANCE, "enter": _start_balance, "check": func(): return rewards >= 1,
-			"progress": func(): return "%d / %d" % [int(absf(main.balance)), int(main.BALANCE_LIMIT)],
-			"text": "Жинлүүр: илүү цохисон тал %d хүрвэл шагнал авна (damage −%d%%).\nХүүхэлдэйг цохиж шагнал ав." % [int(main.BALANCE_LIMIT), int(main.BALANCE_HEAL)]},
+			"text": "Тайзнаас шидэгдлээ! {jump}, {jump}, дараа нь {jump}+{special} — буц."},
+		{"title": "Хөзрийн үе", "enter": _start_card_phase, "check": _check_card_phase, "grid": true, "box": func(): return CardGrid.CONTINUE_RECT,
+			"text": "Амь алдахад нэг хөзрөө сольж болно. Солихгүй бол «Үргэлжлүүлэх»."},
 		{"title": "Шалгалт", "enter": _start_final, "fight": true,
-			"text": "Сүүлийн шалгалт: жинхэнэ өрсөлдөгч, тус бүр 2 амь. Ялаарай."},
-	])
-	return out
+			"text": "Сүүлийн шалгалт: тус бүр 2 амь. Ялаарай!"},
+	]
+
+
+## «Хөзрийн дэлгэрэнгүй» алхам: тоглогч энэ хөзөр дээр дарж (эсвэл курсороор) дэлгэрэнгүй цонхыг нээнэ.
+func _start_peek() -> void:
+	grid.locked = false
+
+
+func _check_peek() -> bool:
+	if grid == null or not is_instance_valid(grid):
+		return false
+	var p: Dictionary = grid.picks[0]
+	return p["stage"] == "slot" and grid._ids(p)[p["cursor"]] == PEEK_CARD
+
+
+## Дэлгэрэнгүй цонхыг хааж, тайлбарын алхмуудад хөзрийн дэлгэцийг дахин түгжинэ (цонхонд тавьсан хөзрийг ч цэвэрлэнэ).
+func _end_peek() -> void:
+	if grid == null or not is_instance_valid(grid):
+		return
+	var p: Dictionary = grid.picks[0]
+	p["stage"] = "card"
+	p["chosen"] = []
+	grid.locked = true
+
+
+func _box_peek() -> Rect2:
+	if grid == null or not is_instance_valid(grid) or grid.picks[0]["stage"] == "slot":
+		return Rect2()
+	return grid._tile_rect(grid.order.find(PEEK_CARD))
+
+
+## Тодруулах хэсгүүд (1280×720 координат, хөзрийн дэлгэцийн зохиомжоос).
+func _box_cards() -> Rect2:
+	if grid == null or not is_instance_valid(grid):
+		return Rect2()
+	return grid._tile_rect(0).merge(grid._tile_rect(grid.order.size() - 1))
+
+
+func _box_slots() -> Rect2:
+	if grid == null or not is_instance_valid(grid):
+		return Rect2()
+	return grid._slot_rect(0).merge(grid._slot_rect(Cards.Slot.size() - 1))
 
 
 func _go(i: int) -> void:
@@ -167,6 +181,8 @@ func _go(i: int) -> void:
 	hits = {}
 	fx_counts = {}
 	p2_kos = 0
+	specials_used = {}
+	fight_time = 0.0
 	var s: Dictionary = steps[i]
 	if s.has("enter"):
 		s["enter"].call()
@@ -187,7 +203,7 @@ func _process(delta: float) -> void:
 		p2.invuln = 0.0
 	var text := _text()
 	reveal = minf(reveal + delta * CHARS_PER_SEC, float(text.length()))
-	var advance: bool = Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("p1_light")
+	var advance: bool = Input.is_action_just_pressed("ui_accept") or Input.is_action_just_released("p1_heavy")
 	if finished:
 		return
 	var s: Dictionary = steps[step]
@@ -197,7 +213,10 @@ func _process(delta: float) -> void:
 			_go(step + 1)
 		return
 	if s.get("fight", false):
+		fight_time += delta
 		return
+	if p1.state == FighterScript.State.ATTACK and p1.attack_name.begins_with("special"):
+		specials_used[p1.attack_name] = true
 	if not s.has("check"):
 		# Тайлбар алхам: эхний дарахад бүх текст, дараагийнх нь үргэлжлүүлнэ
 		if advance:
@@ -212,33 +231,6 @@ func _process(delta: float) -> void:
 
 # --- Алхмуудын бэлтгэл ба шалгуур ---
 
-func _check_move() -> bool:
-	if sub == 0 and p1.global_position.x >= 880.0:
-		sub = 1
-	return sub == 1 and p1.global_position.x <= 400.0 and _bump(2)
-
-
-## Ахицыг нэмэгдүүлээд true буцаана (progress дээр 2 / 2 харагдахын тулд).
-func _bump(value: int) -> bool:
-	sub = value
-	return true
-
-
-func _marker() -> Vector2:
-	match steps[step]["title"]:
-		"Хөдөлгөөн":
-			return Vector2(900, 500) if sub == 0 else Vector2(380, 500)
-		"Үсрэлт":
-			return Vector2(830, 375)
-		"Доош буух":
-			return Vector2(640, 500)
-	return Vector2.ZERO
-
-
-func _check_on_side_platform() -> bool:
-	return p1.grounded and p1.global_position.y < 450.0 and p1.global_position.x > 730.0 and p1.global_position.x < 930.0
-
-
 func _check_on_main() -> bool:
 	return p1.grounded and p1.global_position.y > 450.0
 
@@ -247,18 +239,14 @@ func _check_special(move: String) -> bool:
 	return p1.state == FighterScript.State.ATTACK and p1.attack_name == move
 
 
-## Тоглогчийн сонгосон хөзрөөр: «{special} — Дунд: Үнэг. Бултах: ...»
-func _special_text(slot: int, keys: String) -> String:
-	var c: Dictionary = p1.slots[slot]
-	var tip := "Хүүхэлдэйн хажууд хий."
-	match Cards.MOVES[c["move"]].get("kind", ""):
-		"counter":
-			tip = "Нүүдлээ хийгээд үз (жинхэнэ тулаанд дайсан цохих мөчид дарна)."
-		"charge":
-			tip = "Товчоо барьж хүч цуглуулаад тавь."
-		"shell":
-			tip = "Нүүдлээ хийгээд үз (жинхэнэ тулаанд дайсан цохих мөчид нуугдана)."
-	return "%s — %s сувгийн хөзөр: %s.\n%s\n%s" % [keys, Cards.SLOT_NAMES[slot], c["name"], Cards.move_desc(c), tip]
+## Тоглогчийн сонгосон 3 хөзөр товчтой нь: «I: Үнэг · A/D + I: Могой · W + I: Туулай».
+func _specials_text() -> String:
+	var parts: Array = []
+	for slot in Cards.Slot.size():
+		var c: Dictionary = p1.slots[slot]
+		var mark := "✓ " if specials_used.has(Cards.SLOT_MOVES[slot]) else ""
+		parts.append("%s%s: %s" % [mark, Cards.SLOT_INPUT[slot], c.get("name", "—")])
+	return "3 хөзрөө бүгдийг хий (бараан = хүлээх хугацаа):\n" + "   ·   ".join(parts)
 
 
 ## Хөзрийн дэлгэцийг (зөвхөн харуулах) нээнэ. Тоглоом зогсоно.
@@ -270,15 +258,6 @@ func _open_grid() -> void:
 	grid.start(main.fighters, [], main.rng, 1, -1, true)
 	grid.locked = true
 	grid.show_only = 0
-
-
-## Тухайн хөзөр дээр курсор (id == "" бол курсоргүй).
-func _tour_card(id: String) -> void:
-	if grid == null or not is_instance_valid(grid):
-		return
-	var p: Dictionary = grid.picks[0]
-	p["cursor"] = maxi(grid.order.find(id), 0)
-	grid._reset_action(p)
 
 
 func _start_draft() -> void:
@@ -296,15 +275,6 @@ func _check_draft() -> bool:
 	for f in main.fighters:
 		f.damage = f.start_damage
 	return true
-
-
-func _blood_text() -> String:
-	var parts: Array = []
-	var total := 0
-	for c in p1.slots:
-		parts.append("%s %d%%" % [c["name"], c["cost"]])
-		total += int(c["cost"])
-	return "Хөзрийн зардал: %s = %d%%.\nАмь бүр %d%% damage-тай эхэлнэ: хүчтэй хөзөр = эмзэг." % [" + ".join(parts), total, total]
 
 
 func _park_dummy() -> void:
@@ -363,26 +333,6 @@ func _check_recovery() -> bool:
 	return _check_on_main() and absf(p1.global_position.x - main.MAIN_PLATFORM.get_center().x) < main.MAIN_PLATFORM.size.x / 2.0
 
 
-func _start_sacrifice() -> void:
-	_show_dummy()
-	p1.sacrifice_cooldown = 0.0
-
-
-func _check_sacrifice() -> bool:
-	if sub == 0 and fx_counts.get("sacrifice", 0) >= 1:
-		sub = 1
-		hits = {}
-	if sub == 1 and not hits.is_empty():
-		sub = 2
-	if sub == 1 and not p1.empowered and p1.state != FighterScript.State.ATTACK and hits.is_empty():
-		# Хүчирхэгжсэн цохилтоо алдсан: дахин золиосло
-		sub = 0
-		fx_counts.erase("sacrifice")
-		p1.sacrifice_cooldown = 0.0
-		note = "Цохилт алдлаа. Дахин золиосолж цохи."
-	return sub == 2
-
-
 func _start_card_phase() -> void:
 	_park_dummy()
 	picker_started = true
@@ -403,24 +353,18 @@ func _check_card_phase() -> bool:
 	return not main.card_layer.get_children().any(func(c): return "picks" in c)
 
 
-func _start_balance() -> void:
-	_show_dummy()
-	main.balance_enabled = true
-	main.balance = 0.0
-	rewards = 0
-
-
 func _start_final() -> void:
 	main.input_hooks[1] = null
 	main.auto_respawn = false
 	main.ai = Ai.new("p2_", main.match_seed + 1)
-	main.ai.difficulty = FINAL_AI_DIFFICULTY
+	main.ai.difficulty = Game.rules()["ai"]
 	main.balance = 0.0
 	main.balance_enabled = true
 	for f in main.fighters:
-		f.stocks = FINAL_STOCKS
+		f.stocks = Game.rules()["stocks"]
 		f.empowered = false
 		f.respawn(main.SPAWNS[f.player_id - 1])
+	main.show_start_score()
 
 
 func on_game_over(winner) -> void:
@@ -429,7 +373,7 @@ func on_game_over(winner) -> void:
 	var won: bool = winner == p1
 	steps[step]["title"] = "Сургалт дууслаа"
 	steps[step]["text"] = ("Ялалт! " if won else "Ялагдлаа, гэхдээ одоо дүрмийг мэднэ. ") \
-		+ "Roguelike эсвэл онлайнаар тоглоорой.\nEnter: цэс."
+		+ "Аялал эсвэл онлайнаар тоглоорой.\nЦэс рүү буцна... (Enter: шууд)"
 	reveal = 0.0
 
 
@@ -452,7 +396,7 @@ func _dummy_attack() -> int:
 	if absf(dx) > 70.0:
 		return toward
 	if dummy_clock % 50 < 2:
-		return FighterScript.BTN_LIGHT | toward
+		return FighterScript.BTN_HEAVY | toward
 	return 0
 
 
@@ -468,18 +412,43 @@ func _on_p1_fx(kind, _pos, _dir, _strength, _color) -> void:
 
 # --- Зураг ---
 
-func _draw() -> void:
-	if step < 0 or finished or done_timer >= 0.0:
-		return
-	var m := _marker()
-	if m == Vector2.ZERO:
-		return
-	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)
-	draw_circle(m, 18.0 + 6.0 * pulse, Color(ACCENT, 0.18 + 0.15 * pulse))
-	draw_arc(m, 22.0 + 6.0 * pulse, 0.0, TAU, 32, Color(ACCENT, 0.8), 3.0)
-	draw_line(m + Vector2(0, -60), m + Vector2(0, -34), Color(ACCENT, 0.9), 3.0)
-	draw_line(m + Vector2(-8, -44), m + Vector2(0, -34), Color(ACCENT, 0.9), 3.0)
-	draw_line(m + Vector2(8, -44), m + Vector2(0, -34), Color(ACCENT, 0.9), 3.0)
+## Сургалтын самбар харагдах эсэх: эцсийн тулаанд (дуусахаас өмнө) болон сургалтын бус хөзрийн дэлгэцийн үед нуугдана.
+func panel_visible() -> bool:
+	if step < 0:
+		return false
+	var s: Dictionary = steps[step]
+	if s.get("fight", false) and not finished:
+		return false
+	return not (_card_screen_open() and not s.get("grid", false))
+
+
+func _card_screen_open() -> bool:
+	return main.card_layer.get_children().any(func(c): return "picks" in c)
+
+
+## Тодруулах хэсгийг анивчих хүрээгээр хүрээлж, түүн рүү хөдөлгөөнт сумаар заана
+## (хэсэг дээд талд бол доороос дээш, бусад үед дээрээс доош).
+func _draw_pointer(box: Rect2, pulse: float) -> void:
+	ui.draw_rect(box.grow(4), Color(ACCENT, 0.5 + 0.45 * pulse), false, 3.0)
+	var up: bool = box.get_center().y < 300.0
+	var bob := 8.0 * pulse
+	var tip := Vector2(box.get_center().x, box.end.y + 10 + bob) if up else Vector2(box.get_center().x, box.position.y - 10 - bob)
+	var dir := -1.0 if up else 1.0
+	var tail := tip - Vector2(0, 46) * dir
+	ui.draw_line(tail, tip, ACCENT, 5.0)
+	ui.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-13, -16 * dir), tip + Vector2(13, -16 * dir)]), ACCENT)
+
+
+## Самбарын өндрийг бүтэн текстэд (бичигдэж дуусаагүй ч) тааруулна. PANEL доод ирмэгээрээ тогтмол.
+func _panel_rect(base: Rect2, font: Font) -> Rect2:
+	var width := base.size.x - 40
+	var h := 0.0
+	for line in _text().split("\n"):
+		h += maxf(font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, TEXT_SIZE).y, TEXT_SIZE + 2)
+	var r := Rect2(base.position, Vector2(base.size.x, maxf(base.size.y, 40.0 + h + (22.0 if note != "" else 0.0))))
+	if base == PANEL:
+		r.position.y = base.end.y - r.size.y
+	return r
 
 
 func _draw_ui() -> void:
@@ -488,22 +457,36 @@ func _draw_ui() -> void:
 	var font := PixelFont.font()
 	var s: Dictionary = steps[step]
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 200.0)
-	if s.has("highlight") and not finished:
-		ui.draw_rect(s["highlight"], Color(ACCENT, 0.45 + 0.45 * pulse), false, 3.0)
-	# Хөзрийн дэлгэцийн үед самбар дээд талд (хөзрүүдийг таглахгүй)
-	var panel: Rect2 = PANEL_TOP if s.get("grid", false) else PANEL
+	# Эцсийн тулаан: самбаргүй, эхэнд нь зорилгыг хэдэн секунд жижиг бичгээр
+	if s.get("fight", false) and not finished and fight_time < FIGHT_BANNER_TIME and not _card_screen_open():
+		var a := clampf(FIGHT_BANNER_TIME - fight_time, 0.0, 1.0)
+		ui.draw_string(font, Vector2(0, 130), _text(), HORIZONTAL_ALIGNMENT_CENTER, ui.size.x, TEXT_SIZE, Color(ACCENT, a))
+	if not panel_visible():
+		return
+	var box: Rect2 = s["box"].call() if s.has("box") and not finished else Rect2()
+	if box.has_area():
+		_draw_pointer(box, pulse)
+	# Хөзрийн дэлгэцийн үед самбар дээд талд (хөзрүүдийг таглахгүй); тулаанд тодруулсан хэсгийг таглахгүй талд
+	var panel: Rect2 = PANEL
+	if s.get("grid", false):
+		panel = PANEL_TOP
+	elif box.has_area() and box.get_center().y > 400.0:
+		panel = PANEL_UP
+	panel = _panel_rect(panel, font)
+	if s.get("grid", false) and box.has_area() and box.intersects(panel):
+		panel = _panel_rect(PANEL_MID, font)
 	ui.draw_rect(panel, Color(0.05, 0.04, 0.09, 0.95))
 	ui.draw_rect(panel, Color(ACCENT, 0.7), false, 2.0)
 	var head: String = "Сургалт %d / %d  ·  %s" % [step + 1, steps.size(), s["title"]] if not finished else s["title"]
 	ui.draw_string(font, panel.position + Vector2(20, 22), head, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelFont.SMALL, ACCENT)
 	var text := _text().left(int(reveal))
 	# Пиксел фонт мөр шилжүүлэх тэмдэгтийг ч зурдаг тул мөр бүрийг тусад нь зурна
-	var y := 44.0 if panel == PANEL_TOP else 56.0
+	var y := 34.0 + TEXT_SIZE * 0.8
 	var width := panel.size.x - 40
 	for line in text.split("\n"):
 		ui.draw_multiline_string(font, panel.position + Vector2(20, y), line, HORIZONTAL_ALIGNMENT_LEFT,
-			width, PixelFont.SMALL, -1, Color(1, 1, 1, 0.92))
-		y += maxf(font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, PixelFont.SMALL).y, PixelFont.SMALL + 2)
+			width, TEXT_SIZE, -1, Color(1, 1, 1, 0.92))
+		y += maxf(font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, TEXT_SIZE).y, TEXT_SIZE + 2)
 	var right := ""
 	var color := Color(1, 1, 1, 0.75)
 	if done_timer >= 0.0:

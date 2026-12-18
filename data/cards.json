@@ -10,7 +10,7 @@
 		},
 		"heavy": {
 			"name": "Хүчтэй шидэлт",
-			"desc": "Шидэлт x1.4"
+			"desc": "Шидэлт ×1.4; шидэгдсэн дайсан газар/тавцан мөргөвөл +5%"
 		},
 		"guard_break": {
 			"name": "Хаалт эвдэнэ",
@@ -18,11 +18,11 @@
 		},
 		"quick": {
 			"name": "Хурдан",
-			"desc": "Бэлтгэл хугацаа хагас"
+			"desc": "Бэлтгэл хагас; нүүдлийн дараа 1.5с гүйлт +35%"
 		},
 		"thorns": {
 			"name": "Өргөс",
-			"desc": "Чамайг цохисон хүн 2% авна"
+			"desc": "Чамайг цохисон хүн өргөсөнд хатгуулж 3% авна"
 		},
 		"armor": {
 			"name": "Хуяг",
@@ -30,7 +30,7 @@
 		},
 		"fury": {
 			"name": "Уур хилэн",
-			"desc": "Damage ×1.3"
+			"desc": "Цохиулсан дайсан нэмж 0.25с мэдээ алдана (★ од эргэлдэнэ)"
 		},
 		"revenge": {
 			"name": "Өшөө",
@@ -38,7 +38,7 @@
 		},
 		"poison": {
 			"name": "Хор",
-			"desc": "Цохиулсан хүн 3с турш хордож 6% damage авна"
+			"desc": "Цохиулсан хүн 3с турш хордож 9% damage авна"
 		}
 	},
 	"moves": {
@@ -46,7 +46,7 @@
 			"startup": 0.22,
 			"active": 0.1,
 			"recovery": 0.45,
-			"damage": 20.0,
+			"damage": 22.0,
 			"base_kb": 480.0,
 			"kb_scale": 8.5,
 			"angle": -40.0,
@@ -66,7 +66,7 @@
 			"startup": 0.12,
 			"active": 0.3,
 			"recovery": 0.24,
-			"damage": 10.0,
+			"damage": 14.0,
 			"base_kb": 320.0,
 			"kb_scale": 5.0,
 			"angle": 75.0,
@@ -83,14 +83,19 @@
 				700.0
 			],
 			"sustain": true,
-			"desc": "Агаараас доош шумбаж, дайсныг доош нь цохиж унагаана"
+			"desc": "Газраас бол өндөр нисэж гараад доош шумбаж цавчина (агаарт бол шууд шумбана), дайсныг доош унагаана",
+			"ground_rise": [
+				90.0,
+				-900.0
+			],
+			"rise_time": 0.42
 		},
 		"bull_charge": {
 			"startup": 0.16,
 			"active": 0.32,
 			"recovery": 0.34,
-			"damage": 7.0,
-			"base_kb": 300.0,
+			"damage": 13.0,
+			"base_kb": 380.0,
 			"kb_scale": 5.0,
 			"angle": -30.0,
 			"size": [
@@ -102,7 +107,7 @@
 				0.0
 			],
 			"vel": [
-				620.0,
+				460.0,
 				0.0
 			],
 			"sustain": true,
@@ -113,7 +118,7 @@
 			"startup": 0.07,
 			"active": 0.16,
 			"recovery": 0.2,
-			"damage": 4.0,
+			"damage": 6.0,
 			"base_kb": 220.0,
 			"kb_scale": 3.0,
 			"angle": -80.0,
@@ -136,7 +141,7 @@
 			"startup": 0.14,
 			"active": 0.1,
 			"recovery": 0.36,
-			"damage": 12.0,
+			"damage": 15.0,
 			"base_kb": 460.0,
 			"kb_scale": 7.5,
 			"angle": -88.0,
@@ -181,7 +186,7 @@
 			"startup": 0.1,
 			"active": 0.4,
 			"recovery": 0.3,
-			"damage": 8.0,
+			"damage": 11.0,
 			"base_kb": 300.0,
 			"kb_scale": 5.0,
 			"angle": -15.0,
@@ -207,7 +212,7 @@
 			"startup": 0.08,
 			"active": 0.08,
 			"recovery": 0.26,
-			"damage": 5.0,
+			"damage": 7.0,
 			"base_kb": 220.0,
 			"kb_scale": 4.0,
 			"angle": -20.0,
@@ -248,7 +253,7 @@
 			"startup": 0.1,
 			"active": 0.4,
 			"recovery": 0.3,
-			"damage": 7.0,
+			"damage": 10.0,
 			"base_kb": 260.0,
 			"kb_scale": 4.5,
 			"angle": -30.0,
@@ -266,6 +271,120 @@
 			],
 			"sustain": true,
 			"desc": "Өргөстэй бөмбөлөг болж урагш өнхөрнө"
+		},
+		"griffin_pounce": {
+			"startup": 0.1,
+			"active": 0.4,
+			"recovery": 0.3,
+			"damage": 11.0,
+			"base_kb": 300.0,
+			"kb_scale": 5.0,
+			"angle": -15.0,
+			"size": [
+				64.0,
+				50.0
+			],
+			"offset": [
+				26.0,
+				6.0
+			],
+			"vel": [
+				520.0,
+				-560.0
+			],
+			"desc": "Гриффин: өндөр налуу үсэрч, далавчаараа дайсныг газар унагаана",
+			"up_vel": [
+				220.0,
+				-900.0
+			]
+		},
+		"dragon_breath": {
+			"startup": 0.1,
+			"active": 0.08,
+			"recovery": 0.26,
+			"damage": 13.0,
+			"base_kb": 320.0,
+			"kb_scale": 5.0,
+			"angle": -20.0,
+			"size": [
+				170.0,
+				30.0
+			],
+			"offset": [
+				95.0,
+				0.0
+			],
+			"vel": [
+				200.0,
+				0.0
+			],
+			"desc": "Луу: хамгийн хол хүрэх галт амьсгал, түлэгдсэн дайсан хордоно"
+		},
+		"mammoth_swipe": {
+			"startup": 0.3,
+			"active": 0.1,
+			"recovery": 0.45,
+			"damage": 10.0,
+			"base_kb": 480.0,
+			"kb_scale": 8.5,
+			"angle": -40.0,
+			"size": [
+				96.0,
+				64.0
+			],
+			"offset": [
+				56.0,
+				-4.0
+			],
+			"desc": "Мамонт: барьж хүч цуглуулна (1с, ×2), цохих хүртлээ шидэгдэхгүй",
+			"kind": "charge",
+			"max_charge": 1.0
+		},
+		"unicorn_horn": {
+			"startup": 0.14,
+			"active": 0.1,
+			"recovery": 0.36,
+			"damage": 13.0,
+			"base_kb": 460.0,
+			"kb_scale": 7.5,
+			"angle": -88.0,
+			"size": [
+				70.0,
+				70.0
+			],
+			"offset": [
+				30.0,
+				-40.0
+			],
+			"vel": [
+				240.0,
+				-200.0
+			],
+			"desc": "Ганц эвэрт: эвэрээр дээш шидээд агаарын үсрэлтийг сэргээнэ",
+			"up_vel": [
+				60.0,
+				-860.0
+			],
+			"refresh_jump": true
+		},
+		"spike_shell": {
+			"kind": "shell",
+			"startup": 0.04,
+			"active": 0.7,
+			"recovery": 0.25,
+			"damage": 0.0,
+			"base_kb": 0.0,
+			"kb_scale": 0.0,
+			"angle": 0.0,
+			"size": [
+				0.0,
+				0.0
+			],
+			"offset": [
+				0.0,
+				0.0
+			],
+			"desc": "Өргөст хясаа: 0.7с нуугдана, хэн чамайг цохисон өргөсөнд хатгуулна"
 		}
 	},
 	"cards": {
@@ -273,71 +392,147 @@
 			"name": "Чоно",
 			"slot": "up",
 			"move": "wolf_pounce",
-			"cost": 11,
-			"sigil": "double"
+			"cost": 16,
+			"sigil": "double",
+			"role": "attack"
 		},
 		"bear": {
 			"name": "Баавгай",
 			"slot": "side",
 			"move": "bear_swipe",
-			"cost": 10,
-			"sigil": "fury"
+			"cost": 16,
+			"sigil": "fury",
+			"role": "attack"
 		},
 		"falcon": {
 			"name": "Шонхор",
 			"slot": "neutral",
 			"move": "falcon_dive",
 			"cost": 3,
-			"sigil": "airborne"
+			"sigil": "airborne",
+			"role": "attack"
 		},
 		"snake": {
 			"name": "Могой",
 			"slot": "side",
 			"move": "snake_bite",
 			"cost": 8,
-			"sigil": "poison"
+			"sigil": "poison",
+			"role": "control"
 		},
 		"bull": {
 			"name": "Бух",
 			"slot": "side",
 			"move": "bull_charge",
 			"cost": 20,
-			"sigil": "guard_break"
+			"sigil": "guard_break",
+			"role": "control"
 		},
 		"rabbit": {
 			"name": "Туулай",
 			"slot": "up",
 			"move": "rabbit_hop",
 			"cost": 14,
-			"sigil": "quick"
+			"sigil": "quick",
+			"role": "mobility"
 		},
 		"hedgehog": {
 			"name": "Зараа",
 			"slot": "neutral",
 			"move": "hedgehog_roll",
 			"cost": 13,
-			"sigil": "thorns"
+			"sigil": "thorns",
+			"role": "defense"
 		},
 		"turtle": {
 			"name": "Яст мэлхий",
 			"slot": "neutral",
 			"move": "turtle_shell",
 			"cost": 4,
-			"sigil": "armor"
+			"sigil": "armor",
+			"role": "defense"
 		},
 		"deer": {
 			"name": "Буга",
 			"slot": "up",
 			"move": "deer_antler",
-			"cost": 6,
-			"sigil": "heavy"
+			"cost": 7,
+			"sigil": "heavy",
+			"role": "attack"
 		},
 		"fox": {
 			"name": "Үнэг",
 			"slot": "neutral",
 			"move": "fox_flurry",
 			"cost": 3,
-			"sigil": "revenge"
+			"sigil": "revenge",
+			"role": "defense"
+		},
+		"griffin": {
+			"name": "Гриффин",
+			"slot": "up",
+			"move": "griffin_pounce",
+			"sigil": "double",
+			"cost": 12,
+			"rarity": "special",
+			"fused_from": [
+				"falcon",
+				"wolf"
+			],
+			"role": "mobility"
+		},
+		"dragon": {
+			"name": "Луу",
+			"slot": "side",
+			"move": "dragon_breath",
+			"sigil": "poison",
+			"cost": 13,
+			"rarity": "special",
+			"fused_from": [
+				"snake",
+				"bull"
+			],
+			"role": "control"
+		},
+		"mammoth": {
+			"name": "Мамонт",
+			"slot": "side",
+			"move": "mammoth_swipe",
+			"sigil": "armor",
+			"cost": 18,
+			"rarity": "special",
+			"fused_from": [
+				"bear",
+				"bull"
+			],
+			"role": "attack",
+			"cooldown": 5.0
+		},
+		"unicorn": {
+			"name": "Ганц эвэрт",
+			"slot": "up",
+			"move": "unicorn_horn",
+			"sigil": "heavy",
+			"cost": 13,
+			"rarity": "special",
+			"fused_from": [
+				"deer",
+				"rabbit"
+			],
+			"role": "mobility"
+		},
+		"spikeshell": {
+			"name": "Өргөст хясаа",
+			"slot": "neutral",
+			"move": "spike_shell",
+			"sigil": "thorns",
+			"cost": 6,
+			"rarity": "special",
+			"fused_from": [
+				"turtle",
+				"hedgehog"
+			],
+			"role": "defense"
 		}
 	}
 }

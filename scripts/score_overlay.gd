@@ -1,5 +1,6 @@
 extends Control
-## KO болох бүрд дэлгэцийн голд оноо (үлдсэн амь) цагаан тоогоор харуулна: «2 : 3», томоос жижиг болж гараад бүдгэрнэ.
+## Тулаан эхлэхэд «3 : 3», KO болох бүрд буурсан оноог (үлдсэн амь) дэлгэцийн голд цагаан тоогоор харуулна:
+## томоос жижиг болж гараад бүдгэрнэ. HUD-д амь өөр газар харагддаггүй тул энэ л амийн тэмдэг.
 ## Зөвхөн харагдах зүйл, симуляцид нөлөөгүй.
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
@@ -9,6 +10,7 @@ const BAND := Rect2(0, 250, 1280, 170)
 
 var stocks: Array = [0, 0]
 var lost := -1
+var shown := false
 var elapsed := 0.0
 
 
@@ -20,11 +22,12 @@ func _ready() -> void:
 	visible = false
 
 
-## loser_index: амь алдсан тоглогч (0 / 1). fighters-ийн stocks аль хэдийн хасагдсан байна.
+## loser_index: амь алдсан тоглогч (0 / 1), тулааны эхэнд -1. fighters-ийн stocks аль хэдийн хасагдсан байна.
 func show_score(fighters: Array, loser_index: int) -> void:
 	for i in 2:
 		stocks[i] = maxi(fighters[i].stocks, 0)
 	lost = loser_index
+	shown = true
 	elapsed = 0.0
 	visible = true
 	pivot_offset = BAND.get_center()
@@ -47,7 +50,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if lost < 0:
+	if not shown:
 		return
 	var font := PixelFont.font()
 	# Голд зөвхөн цагаан тоо: «P1-ийн амь : P2-ийн амь». Уншигдахуйц болгох бараан сүүдэртэй.

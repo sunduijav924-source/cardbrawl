@@ -1,5 +1,6 @@
 extends SceneTree
-## Сургалт: бүх алхмыг бодит оролтоор (товч дарж) давж, эцсийн тулаан хүртэл хүрнэ.
+## Сургалт (богино): бүх алхмыг бодит оролтоор (товч дарж) давж, эцсийн тулаан хүртэл хүрнэ.
+## Эцсийн тулаанд самбар хөзрийн дэлгэцийг таглахгүй (2.3-ын алдаа).
 
 const Game := preload("res://scripts/game.gd")
 const Cards := preload("res://scripts/cards.gd")
@@ -24,11 +25,17 @@ func frames(n: int) -> void:
 		await physics_frame
 
 
+## Товч дарах: физикийн frame-ээр барьж, мөн process frame-ийг хүлээнэ (сургалт товчийг _process-д уншдаг;
+## ачаалалтай үед нэг process frame-д олон физик frame гүйж, дарах/суллах хоёулаа алгасагдах боломжтой байсан).
 func tap(action: String, hold := 3) -> void:
 	Input.action_press(action)
 	await frames(hold)
+	await process_frame
+	await process_frame
 	Input.action_release(action)
 	await frames(2)
+	await process_frame
+	await process_frame
 
 
 ## Алхам солигдохыг хүлээнэ (амжилтын 1.3 секундын завсартай).
@@ -55,6 +62,13 @@ func place(f, pos: Vector2, facing := 1) -> void:
 	f.state = 0
 
 
+func grid():
+	for c in main.card_layer.get_children():
+		if c is CardGrid:
+			return c
+	return null
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -71,137 +85,120 @@ func _run() -> void:
 	p1 = main.fighters[0]
 	p2 = main.fighters[1]
 	check(t != null and t.step == 0, "tutorial starts at step 1")
+	check(t.steps.size() <= 13 and not t.steps.any(func(st): return st["title"] in ["Хөдөлгөөн", "Доош буух"]), "tutorial is short, no movement drills (%d steps)" % t.steps.size())
 	check(main.ai == null and p2.state == 4, "no AI, dummy hidden during intro")
 	check(paused and t.grid != null and t.grid.locked, "tutorial opens with the card screen, like a real match")
 
-	# 1–2. Танилцуулга, «Хөзөр гэж юу вэ»: Enter (эхнийх нь текстийг бүтэн гаргана)
+	# 1. Хөзрүүд рүү заана, Enter
+	var pointed := 0
+	if t.steps[0]["box"].call().has_area():
+		pointed += 1
 	await tap("ui_accept")
 	await tap("ui_accept")
-	check(await wait_step(1), "intro continues with Enter")
-	await tap("ui_accept")
-	await tap("ui_accept")
-	check(await wait_step(2), "card basics explained")
+	check(await wait_step(1), "card overview continues with Enter")
 
-	# 3–12. 10 хөзөр нэг нэгээр нь: курсор тухайн хөзөр дээр, тайлбар нь хөзрийн нэртэй
-	var toured := 0
-	for k in 10:
-		var id: String = t.grid.order[t.grid.picks[0]["cursor"]]
-		if t._text().contains(Cards.CARDS[id]["name"]) and t.steps[t.step]["title"].contains(Cards.CARDS[id]["name"]):
-			toured += 1
+	# 2. Хөзрийн дэлгэрэнгүй: заасан хөзөр (Үнэг) дээр хулганаар дарахад дэлгэрэнгүй цонх нээгдэнэ
+	var peek_box: Rect2 = t.steps[1]["box"].call()
+	check(peek_box == t.grid._tile_rect(t.grid.order.find(t.PEEK_CARD)), "the peek step points exactly at the %s card" % t.PEEK_CARD)
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.position = peek_box.get_center()
+	mb.pressed = true
+	t.grid._gui_input(mb)
+	var mb_up := mb.duplicate()
+	mb_up.pressed = false
+	t.grid._gui_input(mb_up)
+	check(t.grid.picks[0]["stage"] == "slot", "clicking the pointed card opens its details")
+	check(await wait_step(2, 300), "opening the details completes the step")
+	check(t.grid.picks[0]["stage"] == "card" and t.grid.locked, "details close and the screen locks for the next explanations")
+
+	# 3–4. Сувгууд, унах хувь: сумаар заана, Enter
+	for k in [2, 3]:
+		if t.steps[k]["box"].call().has_area():
+			pointed += 1
 		await tap("ui_accept")
 		await tap("ui_accept")
-		await wait_step(3 + k)
-	check(toured == 10, "all 10 cards explained one by one with the cursor on them (%d)" % toured)
-	check(t.step == 12 and not t.grid.locked, "draft step unlocks the card screen")
+		await wait_step(k + 1)
+	check(pointed == 3, "each explanation step points at a part of the card screen (%d / 3)" % pointed)
+	check(t.steps.all(func(st): return st.get("text", "").length() < 110), "every tutorial text is short (one or two lines)")
+	check(await wait_step(4), "intro continues with Enter")
+	check(not t.grid.locked, "draft step unlocks the card screen")
 
-	# 13. Хөзрөө сонгох: бодит товчоор Үнэг, Могой, Туулай
+	# 2. Хөзрөө сонгох: бодит товчоор Үнэг, Могой, Туулай + «Үргэлжлүүлэх»
 	var gp: Dictionary = t.grid.picks[0]
-	for id in ["fox", "snake", "rabbit"]:
+	for k in 3:
+		var id: String = ["fox", "snake", "rabbit"][k]
 		while t.grid.order[gp["cursor"]] != id:
 			await tap("p1_right")
-		await tap("p1_light")
-		await tap("p1_light")
-	check(await wait_step(13, 300), "three cards drafted")
+		await tap("p1_heavy")
+		while gp["slot"] != k:
+			await tap("p1_right")
+		await tap("p1_heavy")
+	await tap("p1_heavy")
+	check(await wait_step(5, 300), "three cards drafted")
 	check(not paused and p1.slots.map(func(c): return c["id"]) == ["fox", "snake", "rabbit"], "drafted cards are equipped (%s)" % str(p1.slots.map(func(c): return c["id"])))
 
-	# 2. Хөдөлгөөн: бодитоор алхана
-	Input.action_press("p1_right")
-	for i in 240:
-		if p1.global_position.x >= 880.0:
-			break
-		await physics_frame
-	Input.action_release("p1_right")
-	Input.action_press("p1_left")
-	for i in 300:
-		if p1.global_position.x <= 400.0:
-			break
-		await physics_frame
-	Input.action_release("p1_left")
-	check(await wait_step(14), "walking to both markers completes movement")
+	# 4. Товчны заавар: доорх мөр рүү заана, Enter
+	check(main.key_hints != null and main.key_hints.visible, "key hint bar is shown in battle")
+	var kb: Rect2 = t.steps[t.step]["box"].call()
+	check(kb.get_center().y > 650.0, "keys step points at the hint bar at the bottom")
+	await tap("ui_accept")
+	await tap("ui_accept")
+	check(await wait_step(6), "keys explanation continues with Enter")
 
-	# 3. Үсрэлт: тавцны доор очоод 2 удаа үсэрнэ
-	place(p1, Vector2(700, 500))
-	await frames(10)
-	Input.action_press("p1_right")
-	await tap("p1_jump")
-	await frames(14)
-	await tap("p1_jump")
-	for i in 60:
-		if p1.global_position.x > 800.0:
-			break
-		await physics_frame
-	Input.action_release("p1_right")
-	check(await wait_step(15, 300), "double jump onto the side platform")
-
-	# 4. Доош буух: S
-	await tap("p1_down")
-	check(await wait_step(16, 300), "drop through with S")
-
-	# 5–6. Хөнгөн, хүнд цохилт
+	# 5. Цохилт: K богино = хөнгөн ×2, K барих = хүнд ×1
 	await frames(10)
 	check(p2.visible and p2.state != 4, "dummy appears")
-	for i in 3:
-		await settle()
-		place(p1, p2.global_position - Vector2(50, 0))
-		await tap("p1_light")
-		await frames(25)
-	check(await wait_step(17, 300), "3 light hits (%s)" % str(t.hits))
 	for i in 2:
 		await settle()
-		place(p1, p2.global_position - Vector2(55, 0))
-		await tap("p1_heavy")
-		await frames(45)
-	check(await wait_step(18, 300), "2 heavy hits (%s)" % str(t.hits))
+		place(p1, p2.global_position - Vector2(50, 0))
+		await tap("p1_heavy", 2)
+		await frames(25)
+	await settle()
+	place(p1, p2.global_position - Vector2(55, 0))
+	await tap("p1_heavy", 30)
+	await frames(45)
+	check(await wait_step(7, 300), "2 light taps + 1 held heavy (%s)" % str(t.hits))
 
-	# 7. Damage %: өндөр %-тай хүүхэлдэйг шиднэ
+	# 6. Damage %: өндөр %-тай хүүхэлдэйг шиднэ
 	check(p2.damage >= 60.0, "dummy damage raised for KO step")
+	check(main.hud_labels[0].text.contains("Унагах"), "the pointed HUD «Унагах» label is shown (%s)" % main.hud_labels[0].text)
 	await settle()
 	p2.damage = 250.0
 	place(p1, p2.global_position - Vector2(55, 0))
-	await tap("p1_heavy")
-	check(await wait_step(19, 400), "knocking the dummy off stage")
+	await tap("p1_heavy", 30)
+	check(await wait_step(8, 400), "knocking the dummy off stage")
 
-	# 8. Хаалт: хүүхэлдэй довтолно
+	# 7. Хаалт: хүүхэлдэй довтолно
 	await frames(70)
 	await settle()
 	place(p1, p2.global_position - Vector2(60, 0))
 	Input.action_press("p1_shield")
 	for i in 600:
-		if t.step >= 20 or t.done_timer >= 0.0:
+		if t.step >= 9 or t.done_timer >= 0.0:
 			break
 		await physics_frame
 	Input.action_release("p1_shield")
-	check(await wait_step(20, 300), "blocking 3 attacks (%s)" % str(t.fx_counts))
+	check(await wait_step(9, 300), "blocking 3 attacks (%s)" % str(t.fx_counts))
 
-	# 21–23. Өөрийн хөзрийн тусгай нүүдлүүд
+	# 8. Таны 3 хөзөр нэг алхамд
 	await settle()
+	check(t._text().contains("Үнэг") and t._text().contains("Могой") and t._text().contains("Туулай"), "specials step lists the player's own cards")
 	place(p1, p2.global_position - Vector2(60, 0))
-	check(t._text().contains("Үнэг"), "special step names the player's own card")
 	await tap("p1_special")
-	check(await wait_step(21, 300), "own neutral special (fox counter)")
 	await frames(40)
 	await settle()
 	place(p1, p2.global_position - Vector2(140, 0))
 	Input.action_press("p1_right")
 	await tap("p1_special")
 	Input.action_release("p1_right")
-	check(await wait_step(22, 300), "own side special (snake)")
-	await frames(30)
+	await frames(40)
 	Input.action_press("p1_jump")
 	await tap("p1_special")
 	Input.action_release("p1_jump")
-	check(await wait_step(23, 300), "own up special (rabbit)")
+	check(await wait_step(10, 300), "all three own specials used (%s)" % str(t.specials_used.keys()))
 
-	# 12. Цусны зардал: тайлбар
-	await frames(5)
-	var total := "%d%%" % int(p1.start_damage)
-	check(t._text().contains(total), "blood cost text shows this deck's total (%s)" % total)
-	check(not main.balance_enabled, "scale is disabled in early tutorial steps")
-	await tap("ui_accept")
-	await tap("ui_accept")
-	check(await wait_step(24), "blood cost explanation continues")
-
-	# 13. Сэргэлт: тайзны гадна шидэгдсэн эсэх, дараа нь буцна
+	# 9. Сэргэлт: тайзны гадна шидэгдсэн эсэх, дараа нь буцна
 	await frames(2)
 	check(p1.global_position.x < main.MAIN_PLATFORM.position.x, "player launched off stage")
 	Input.action_press("p1_right")
@@ -218,50 +215,37 @@ func _run() -> void:
 			break
 		await physics_frame
 	Input.action_release("p1_right")
-	check(await wait_step(25, 300), "recovering back to the stage (pos %s)" % str(p1.global_position))
+	check(await wait_step(11, 300), "recovering back to the stage (pos %s)" % str(p1.global_position))
 
-	# 14. Золиослол → хүчирхэгжсэн цохилт
-	await settle()
-	place(p1, p2.global_position - Vector2(50, 0))
-	Input.action_press("p1_shield")
-	await frames(3)
-	Input.action_press("p1_special")
-	for i in 150:
-		if p1.empowered:
-			break
-		await physics_frame
-	Input.action_release("p1_special")
-	Input.action_release("p1_shield")
-	await frames(3)
-	check(p1.empowered, "sacrifice empowers the next attack")
-	place(p1, p2.global_position - Vector2(50, 0))
-	await tap("p1_light")
-	check(await wait_step(26, 300), "empowered hit after sacrifice")
-
-	# Хөзрийн үе: бүх хөзрийн дэлгэц
+	# 10. Хөзрийн үе: шинэ дэлгэц, солихгүй → «Үргэлжлүүлэх»
 	await frames(5)
-	check(paused and main.card_layer.get_children().any(func(c): return c is CardGrid), "card phase shows the all-cards screen")
-	await tap("p1_light")
-	await tap("p1_light")
-	check(await wait_step(27, 400), "card phase confirmed with J")
+	var g = grid()
+	check(paused and g != null, "card phase shows the card screen")
+	while g.picks[0]["cursor"] != g.order.size():
+		await tap("p1_right")
+	await tap("p1_heavy")
+	check(await wait_step(12, 400), "card phase confirmed with «Үргэлжлүүлэх»")
 
-	# 16. Жинлүүр: хүүхэлдэйг цохиж шагнал авна
-	await frames(5)
-	check(main.balance_enabled and p2.visible, "balance step enables the scale and shows the dummy")
-	for i in 6:
-		await settle()
-		place(p1, p2.global_position - Vector2(55, 0))
-		await tap("p1_heavy")
-		await frames(40)
-		if t.rewards >= 1:
-			break
-	check(t.rewards >= 1, "hitting the dummy until the scale tips gives a reward (rewards %d)" % t.rewards)
-	check(await wait_step(28), "balance step completes")
-
-	# 17. Эцсийн тулаан
+	# 11. Эцсийн тулаан: самбар хөзрийн дэлгэцийг таглахгүй
 	await frames(5)
 	check(main.ai != null and is_equal_approx(main.ai.difficulty, 0.4), "final fight against easy AI")
 	check(p1.stocks == 2 and p2.stocks == 2 and not main.auto_respawn, "2 stocks each, real card phases")
+	check(main.balance_enabled, "balance scale is on in the final fight")
+	check(not t.panel_visible(), "no tutorial panel over the final fight")
+	p2.invuln = 0.0
+	p2.global_position = Vector2(-1000, 300)
+	for i in 200:
+		await physics_frame
+		if grid() != null:
+			break
+	check(grid() != null and t._card_screen_open(), "KO in the final fight opens the card screen")
+	check(not t.panel_visible(), "tutorial panel is hidden while the card screen is open")
+	grid().confirm_local_now()
+	for i in 240:
+		await process_frame
+		if grid() == null:
+			break
+	await frames(30)
 	p2.stocks = 1
 	p2._die()
 	await frames(5)
