@@ -263,6 +263,19 @@ func _run() -> void:
 	menu._submit_name()
 	await process_frame
 	check(Game.player_name() == "Бат-Эрдэнэ", "name is trimmed and saved (%s)" % Game.player_name())
+	check(not labels.call().has("Нэр солих"), "play page no longer has «Нэр солих» (moved to settings)")
+	var sp = Settings.new()
+	root.add_child(sp)
+	sp.setup()
+	check(sp.name_edit.text == "Бат-Эрдэнэ", "settings shows the current name")
+	sp.name_edit.text = "   "
+	sp.save_name()
+	check(Game.player_name() == "Бат-Эрдэнэ", "settings: empty name is not saved")
+	sp.name_edit.text = " Сараа "
+	sp.save_name()
+	check(Game.player_name() == "Сараа", "settings: name change is saved (%s)" % Game.player_name())
+	sp.free()
+	Game.set_player_name("Бат-Эрдэнэ")
 	check(menu.page == "play" and labels.call()[0].begins_with("Аялал") and labels.call().has("Нэг удаагын тулаан") \
 		and labels.call().has("Бэлтгэл") and labels.call().has("Сургалт") and labels.call().any(func(t): return t.begins_with("2 тоглогч")),
 		"play page uses the new names: %s" % str(labels.call()))

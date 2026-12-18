@@ -118,7 +118,6 @@ func _show_page(name: String) -> void:
 			_button(buttons, "2 тоглогч (P1 vs P2, нэг компьютер)", _start.bind(Game.Mode.TWO_PLAYER))
 			_button(buttons, "Бэлтгэл", _show_page.bind("training"))
 			_button(buttons, "Сургалт", _start.bind(Game.Mode.TUTORIAL))
-			_button(buttons, "Нэр солих", _show_page.bind("name"))
 			_button(buttons, "Буцах", _show_page.bind("main"))
 			_journey_summary()
 		"training":
@@ -225,7 +224,8 @@ func _open_settings() -> void:
 	panel.setup()
 	panel.closed.connect(func():
 		box.visible = true
-		first.grab_focus())
+		# Тохиргоонд нэр сольсон бол «Тоглох» хуудасны «Тоглогч: …» шинэчлэгдэнэ
+		_show_page(page))
 
 
 func _open_lobby(host: bool) -> void:

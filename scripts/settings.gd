@@ -15,6 +15,7 @@ const CELL := Vector2(170, 34)
 var waiting := ""
 var buttons := {}
 var status: Label
+var name_edit: LineEdit
 
 
 ## Хадгалсан дууны хэмжээ, бүтэн дэлгэцийг хэрэглэнэ (цэс эхлэхэд).
@@ -57,6 +58,28 @@ func setup() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", PixelFont.MEDIUM)
 	add_child(title)
+
+	# Тоглогчийн нэр (анх «Тоглох» дээр асуудаг, энд солино)
+	var name_row := HBoxContainer.new()
+	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_row.add_theme_constant_override("separation", 12)
+	add_child(name_row)
+	var name_label := Label.new()
+	name_label.text = "Тоглогчийн нэр:"
+	name_row.add_child(name_label)
+	name_edit = LineEdit.new()
+	name_edit.text = Game.player_name()
+	name_edit.placeholder_text = "Нэрээ бичнэ үү"
+	name_edit.max_length = Game.NAME_MAX
+	name_edit.custom_minimum_size = Vector2(260, 36)
+	name_edit.add_theme_font_size_override("font_size", PixelFont.SMALL)
+	name_edit.text_submitted.connect(func(_t): save_name())
+	name_row.add_child(name_edit)
+	var name_save := Button.new()
+	name_save.text = "Хадгалах"
+	name_save.custom_minimum_size = Vector2(140, 36)
+	name_save.pressed.connect(save_name)
+	name_row.add_child(name_save)
 
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -136,6 +159,18 @@ func setup() -> void:
 	add_child(status)
 	_refresh()
 	first.grab_focus()
+
+
+## Нэрийг хадгална (хоосон бол хадгалахгүй, хуучин нэр хэвээр).
+func save_name() -> void:
+	var n := name_edit.text.strip_edges()
+	if n == "":
+		status.text = "Нэр хоосон байж болохгүй."
+		name_edit.text = Game.player_name()
+		return
+	Game.set_player_name(n)
+	name_edit.text = Game.player_name()
+	status.text = "Нэр хадгалагдлаа: %s" % Game.player_name()
 
 
 func _refresh() -> void:
