@@ -146,6 +146,10 @@ var state: State = State.NORMAL
 var jumps_left: int = MAX_JUMPS
 ## Агаарт дээш нүүдэл ашигласан эсэх. Газарт буух эсвэл цохиулах хүртэл дахин ашиглахгүй.
 var air_up_used: bool = false
+## Агаарт хажуугийн тусгай чадвар (A/D + тусгай) ашигласан эсэх: үсэрсний дараа комбо болгон агаарт нэг удаа.
+## Газарт буух, цохиулах, дахин төрөх үед сэргэнэ (Туулай зэрэг дээш үсэрдэг хөзрийг хажуу сувагт тавьж агаарт
+## дахин дахин дээш гарахаас сэргийлнэ).
+var air_side_used: bool = false
 var fast_fall: bool = false
 var invuln: float = 0.0
 ## Цохилтын түр зогсолтын үлдсэн хугацаа. > 0 үед тулаанч царцана.
@@ -229,7 +233,7 @@ func save_state() -> Dictionary:
 	return {
 		"pos": global_position, "vel": velocity, "grounded": grounded, "was_on_floor": was_on_floor,
 		"damage": damage, "stocks": stocks, "facing": facing, "state": state, "visible": visible,
-		"jumps": jumps_left, "air_up": air_up_used, "fast_fall": fast_fall,
+		"jumps": jumps_left, "air_up": air_up_used, "air_side": air_side_used, "fast_fall": fast_fall,
 		"invuln": invuln, "hitstop": hitstop, "hit_flash": hit_flash, "hitstun": hitstun_time,
 		"drop": drop_timer, "drop_mask": get_collision_mask_value(ONE_WAY_LAYER),
 		"attack": attack_name, "attack_t": attack_time, "attack_on": attack_active,
@@ -254,6 +258,7 @@ func load_state(st: Dictionary) -> void:
 	visible = st["visible"]
 	jumps_left = st["jumps"]
 	air_up_used = st["air_up"]
+	air_side_used = st["air_side"]
 	fast_fall = st["fast_fall"]
 	invuln = st["invuln"]
 	hitstop = st["hitstop"]
@@ -402,6 +407,7 @@ func sim_step(delta: float) -> void:
 		jumps_left = MAX_JUMPS
 		fast_fall = false
 		air_up_used = false
+		air_side_used = false
 	if not blast_rect.has_point(global_position):
 		_die()
 
@@ -497,7 +503,12 @@ func _try_special(on_floor: bool) -> bool:
 	var card: Dictionary = slots[slot]
 	if card.is_empty():
 		return false
-	if not on_floor and slot != Cards.Slot.UP and not CardEffects.airborne_ok(card):
+	# Агаарт: дээш (W + тусгай) ба хажуу (A/D + тусгай, үсрэх товч барихгүй үед) сувгийг ашиглана.
+	# Дунд суваг агаарт зөвхөн «Агаарт» sigil-тэй хөзөрт.
+	if not on_floor and slot == Cards.Slot.NEUTRAL and not CardEffects.airborne_ok(card):
+		return false
+	var air_side: bool = not on_floor and slot == Cards.Slot.SIDE
+	if air_side and air_side_used:
 		return false
 	# Cooldown: дээш суваг агаарт (тайз руу буцах) нэг удаа cooldown-оос үл хамааран ашиглагдана
 	var recovery: bool = not on_floor and slot == Cards.Slot.UP
@@ -510,6 +521,8 @@ func _try_special(on_floor: bool) -> bool:
 		if air_up_used:
 			return false
 		air_up_used = true
+	if air_side:
+		air_side_used = true
 	slot_cd[slot] = CardEffects.cooldown(card)
 	_start_attack(Cards.SLOT_MOVES[slot], card)
 	CardEffects.on_attack_start(self, card)
@@ -790,6 +803,7 @@ func take_hit(attacker, m: Dictionary) -> void:
 	state = State.HITSTUN
 	heavy_hold = -1.0
 	air_up_used = false
+	air_side_used = false
 	attack_name = ""
 	attack_active = false
 	hit_flash = 0.12
@@ -838,6 +852,7 @@ func respawn(pos: Vector2) -> void:
 	jumps_left = MAX_JUMPS
 	fast_fall = false
 	air_up_used = false
+	air_side_used = false
 	attack_name = ""
 	attack_active = false
 	poison_time = 0.0

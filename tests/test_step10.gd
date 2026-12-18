@@ -1,6 +1,6 @@
 extends SceneTree
 ## Хөзрийн тусгай чадварууд: бултах, даш, хүч цуглуулах, үсрэлт сэргээх; cooldown; харагдах sigil-ууд
-## (уур хилэн, хүчтэй шидэлт, хурдан, өргөс); хөзөр бүр (энгийн + онцгой) нүүдлээ хийж чадна.
+## (уур хилэн, хүчтэй шидэлт, хурдан, өргөс); хөзөр бүр (энгийн + онцгой) нүүдлээ хийж чадна; агаарт хажуугийн чадвар.
 
 const Game := preload("res://scripts/game.gd")
 const Cards := preload("res://scripts/cards.gd")
@@ -295,6 +295,50 @@ func _run() -> void:
 			print("  ", id, " fired=", fired, " dmg=", p2.damage, " moved=", moved)
 		await frames(40)
 	check(ok_cards.size() == Cards.CARDS.size(), "every card's move fires and does something (%d / %d)" % [ok_cards.size(), Cards.CARDS.size()])
+
+	# 15. Агаарт хажуугийн чадвар (комбо): үсрэх товчоо тавьсны дараа A/D + тусгай = хажуу суваг, агаарт нэг удаа.
+	# W + тусгай нь дээш суваг хэвээр (холилдохгүй). Газар хүрэхэд сэргэнэ.
+	await reset("snake", 1, Vector2(400, 500), Vector2(1000, 500))
+	p1.set_slot(2, Cards.card("wolf"))
+	p1.global_position = Vector2(400, -150)
+	p1.velocity = Vector2.ZERO
+	p1.grounded = false
+	p1.jumps_left = 1
+	await frames(2)
+	Input.action_press("p1_right")
+	await tap("p1_special")
+	check(p1.attack_name == "special_side" and p1.slot_cd[1] > 0.0 and p1.air_side_used, "in the air A/D + special uses the side card (%s)" % p1.attack_name)
+	Input.action_release("p1_right")
+	for i in 60:
+		await physics_frame
+		if p1.attack_name == "":
+			break
+	p1.slot_cd[1] = 0.0
+	await frames(2)
+	Input.action_press("p1_right")
+	await tap("p1_special")
+	Input.action_release("p1_right")
+	check(p1.attack_name != "special_side" and not p1.grounded, "side card only once per air time (no repeat while airborne)")
+	# tap() товчийг тавиад frame хүлээдэггүй: дахин «шинээр дарах» болохын тулд хүлээнэ
+	await frames(2)
+	Input.action_press("p1_jump")
+	await tap("p1_special")
+	Input.action_release("p1_jump")
+	check(p1.attack_name == "special_up", "W + special in the air is still the up card (%s)" % p1.attack_name)
+	for i in 240:
+		await physics_frame
+		if p1.grounded:
+			break
+	check(p1.grounded and not p1.air_side_used, "landing restores the air side card")
+	# Дунд суваг агаарт «Агаарт» sigil-гүй бол ажиллахгүй хэвээр
+	p1.set_slot(0, Cards.card("turtle"))
+	p1.global_position = Vector2(400, -150)
+	p1.velocity = Vector2.ZERO
+	p1.grounded = false
+	p1.slot_cd = [0.0, 0.0, 0.0]
+	await frames(2)
+	await tap("p1_special")
+	check(p1.attack_name != "special_neutral", "neutral card still needs «Агаарт» to work in the air")
 
 	print("FAILS: %d" % fails)
 	quit(fails)
