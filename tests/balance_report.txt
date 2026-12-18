@@ -1,46 +1,46 @@
-=== Тэнцвэрийн тайлан: 40 тулаан (AI vs AI), seed=40 ===
-P1 хожсон: 17 (42.5%)   P2 хожсон: 23 (57.5%)   хугацаа хэтэрсэн: 0
-Тулааны дундаж хугацаа: 72с (хамгийн урт 114с)
+=== Тэнцвэрийн тайлан: 40 тулаан (AI vs AI), seed=12 ===
+P1 хожсон: 22 (55.0%)   P2 хожсон: 18 (45.0%)   хугацаа хэтэрсэн: 0
+Тулааны дундаж хугацаа: 78с (хамгийн урт 129с)
 Эхний цохилт хийсэн тал тулаан хожсон: 50.0% (20/40)
 Эхлэх damage БАГА тал хожсон: 51.4% (19/37)
-Жинлүүр: 101 удаа. Жинлүүрийн шагнал авсан тал тулаанд хожсон: 66.3%
-Давхарласан хугацаа (хоёр тулаанч <20 px): 2.1%
-Амь алдах үеийн damage: медиан 90%, 25%: 77%, 75%: 105%, 60%-иас доош: 9.8%
-Амь алдсан чиглэл: { "доош": 44, "хажуу": 120, "дээш": 10 }
-Доош унахад: { "үсрэлт үлдсэн": 0, "дээш нүүдэл үлдсэн": 0, "бүгдийг ашигласан": 44 }
-Доош унахад тайзны ирмэгээс хол: медиан 30 px, 25%: 22, 75%: 35
+Жинлүүр: 86 удаа. Жинлүүрийн шагнал авсан тал тулаанд хожсон: 65.1%
+Давхарласан хугацаа (хоёр тулаанч <20 px): 2.0%
+Амь алдах үеийн damage: медиан 84%, 25%: 73%, 75%: 106%, 60%-иас доош: 11.2%
+Амь алдсан чиглэл: { "доош": 61, "хажуу": 99, "дээш": 9 }
+Доош унахад: { "үсрэлт үлдсэн": 0, "дээш нүүдэл үлдсэн": 0, "бүгдийг ашигласан": 61 }
+Доош унахад тайзны ирмэгээс хол: медиан 30 px, 25%: 0, 75%: 30
 
 Хөзөр | тоглосон | хожсон хувь (эхэлсэн deck-ийн сувагт)
-  griffin   cost 12    11  72.7%
-  bull      cost 20    16  68.8%
-  falcon    cost  3    25  56.0%
-  dragon    cost 13     9  55.6%
-  turtle    cost  4    11  54.5%
-  hedgehog  cost 13    15  53.3%
-  wolf      cost 16    22  50.0%
-  bear      cost 16    17  47.1%
-  rabbit    cost 14    24  45.8%
-  fox       cost  3    22  45.5%
-  unicorn   cost 13     9  44.4%
-  mammoth   cost 18     9  44.4%
-  deer      cost  7    14  42.9%
-  snake     cost  8    29  41.4%
-  spikeshell cost  6     7  28.6%
-Тусгай нүүдлийн damage: 61.3% (8024 / 13089)
+  griffin   cost 12     9  77.8%
+  bear      cost 16    20  65.0%
+  spikeshell cost  6     8  62.5%
+  dragon    cost 13     5  60.0%
+  hedgehog  cost 13    16  56.2%
+  rabbit    cost 14    26  53.8%
+  fox       cost  3    15  53.3%
+  bull      cost 20    12  50.0%
+  turtle    cost  4    17  47.1%
+  wolf      cost 16    15  46.7%
+  deer      cost  7    22  45.5%
+  snake     cost  8    26  42.3%
+  falcon    cost  3    24  41.7%
+  mammoth   cost 18    17  41.2%
+  unicorn   cost 13     8  25.0%
+Тусгай нүүдлийн damage: 63.8% (8121 / 12720)
 
 Нүүдэл | цохилт | дундаж damage | нийт damage
-  light                        646    4.1     2656
-  special_side (bull)          148   14.3     2112
-  special_side (snake)         231    7.1     1632
-  special_side (bear)           61   24.3     1481
-                               237    5.8     1386
-  heavy                         79   12.9     1023
-  special_up (wolf)             78   11.6      908
-  special_side (dragon)         33   13.3      439
-  special_side (mammoth)        33   10.5      346
-  special_up (deer)             18   15.0      270
-  special_neutral (hedgehog)    25   10.1      252
-  special_up (griffin)          20   11.2      224
-  special_neutral (falcon)      12   14.0      168
-  special_up (unicorn)           8   13.3      107
-  special_up (rabbit)           14    6.1       85
+  light                        643    4.0     2590
+  special_side (snake)         288    7.0     2029
+  special_side (bear)           78   23.9     1861
+  special_side (bull)           94   14.7     1386
+  heavy                         77   13.2     1019
+                               194    5.1      990
+  special_up (wolf)             56   11.4      636
+  special_side (mammoth)        46   10.5      481
+  special_neutral (hedgehog)    36   10.1      364
+  special_up (griffin)          29   11.0      319
+  special_up (deer)             20   15.0      300
+  special_neutral (falcon)      19   14.0      266
+  special_side (dragon)         18   13.9      250
+  special_up (rabbit)           22    6.2      137
+  special_up (unicorn)           7   13.4       94

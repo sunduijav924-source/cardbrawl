@@ -128,7 +128,7 @@ var sprites: Dictionary = {}
 ## Төрх (SKINS-ийн индекс): зураг, өнгөний modulate, UI-ийн өнгө. Зөвхөн харагдах зүйл.
 var skin: int = 0
 var skin_tint: Color = Color.WHITE
-var blast_rect: Rect2 = Rect2(-250, -350, 1780, 1350)
+var blast_rect: Rect2 = Rect2(-350, -450, 1980, 1550)
 var opponents: Array = []
 
 var damage: float = 0.0

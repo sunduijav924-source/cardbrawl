@@ -29,6 +29,8 @@ const PANEL_TOP := Rect2(150, 2, 980, 84)
 const PANEL_MID := Rect2(150, 330, 980, 84)
 ## Тайлбарын текстийн хэмжээ (гарчиг, явц нь SMALL).
 const TEXT_SIZE := PixelFont.MEDIUM
+## Хөзрийн дэлгэц дүүрэн тул тэнд самбарын бичиг жижиг
+const GRID_TEXT_SIZE := PixelFont.SMALL
 const ACCENT := Color(1.0, 0.78, 0.35)
 ## HUD-ийн тодруулах хэсгүүд (дэлгэцийн координат).
 const HUD_CARDS := Rect2(34, 76, 180, 68)
@@ -163,7 +165,11 @@ func _box_peek() -> Rect2:
 func _box_cards() -> Rect2:
 	if grid == null or not is_instance_valid(grid):
 		return Rect2()
-	return grid._tile_rect(0).merge(grid._tile_rect(grid.order.size() - 1))
+	# Мөр бүрийн урт өөр байж болох тул бүх хөзрийг нэгтгэнэ (эхний ба сүүлийнх хангалтгүй)
+	var r: Rect2 = grid._tile_rect(0)
+	for i in grid.order.size():
+		r = r.merge(grid._tile_rect(i))
+	return r
 
 
 func _box_slots() -> Rect2:
@@ -442,13 +448,19 @@ func _draw_pointer(box: Rect2, pulse: float) -> void:
 ## Самбарын өндрийг бүтэн текстэд (бичигдэж дуусаагүй ч) тааруулна. PANEL доод ирмэгээрээ тогтмол.
 func _panel_rect(base: Rect2, font: Font) -> Rect2:
 	var width := base.size.x - 40
+	var ts := _text_size()
 	var h := 0.0
 	for line in _text().split("\n"):
-		h += maxf(font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, TEXT_SIZE).y, TEXT_SIZE + 2)
-	var r := Rect2(base.position, Vector2(base.size.x, maxf(base.size.y, 40.0 + h + (22.0 if note != "" else 0.0))))
+		h += maxf(font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, ts).y, ts + 2)
+	var min_h: float = base.size.y if ts == TEXT_SIZE else 0.0
+	var r := Rect2(base.position, Vector2(base.size.x, maxf(min_h, 44.0 + h + (22.0 if note != "" else 0.0))))
 	if base == PANEL:
 		r.position.y = base.end.y - r.size.y
 	return r
+
+
+func _text_size() -> int:
+	return GRID_TEXT_SIZE if step >= 0 and step < steps.size() and steps[step].get("grid", false) else TEXT_SIZE
 
 
 func _draw_ui() -> void:
@@ -481,12 +493,13 @@ func _draw_ui() -> void:
 	ui.draw_string(font, panel.position + Vector2(20, 22), head, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelFont.SMALL, ACCENT)
 	var text := _text().left(int(reveal))
 	# Пиксел фонт мөр шилжүүлэх тэмдэгтийг ч зурдаг тул мөр бүрийг тусад нь зурна
-	var y := 34.0 + TEXT_SIZE * 0.8
+	var ts := _text_size()
+	var y := 34.0 + ts * 0.8
 	var width := panel.size.x - 40
 	for line in text.split("\n"):
 		ui.draw_multiline_string(font, panel.position + Vector2(20, y), line, HORIZONTAL_ALIGNMENT_LEFT,
-			width, TEXT_SIZE, -1, Color(1, 1, 1, 0.92))
-		y += maxf(font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, TEXT_SIZE).y, TEXT_SIZE + 2)
+			width, ts, -1, Color(1, 1, 1, 0.92))
+		y += maxf(font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, ts).y, ts + 2)
 	var right := ""
 	var color := Color(1, 1, 1, 0.75)
 	if done_timer >= 0.0:

@@ -23,6 +23,9 @@ func _run() -> void:
 	for i in 10:
 		await process_frame
 	var t = main.tutorial
+	t._go(0)
+	t.reveal = 999.0
+	await shot(out + "/tut_cards.png")
 	t._go(1)
 	t.reveal = 999.0
 	await shot(out + "/tut_peek.png")
