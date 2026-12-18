@@ -31,6 +31,7 @@ func _run() -> void:
 		lobby._join()
 	var t0 := Time.get_ticks_msec()
 	var main = null
+	var was_phase := false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1 if host else 2
 	while (Time.get_ticks_msec() - t0) / 1000.0 < TIMEOUT_SEC:
@@ -56,6 +57,12 @@ func _run() -> void:
 					bits = 64
 				return bits
 			print("CONNECTED side=%d seed=%d" % [main.net.side, Game.net["seed"]])
+		# Хөзрийн үе дууссаны дараа: хоёр тал хоёулаа хөзрийн нийлбэрээсээ эхлэх ёстой (main.new_round)
+		if main != null:
+			if was_phase and not main.net.in_card_phase:
+				print("ROUND frame=%d  P1 %.1f/%d  P2 %.1f/%d" % [main.frame, main.fighters[0].damage, main.fighters[0].start_damage,
+					main.fighters[1].damage, main.fighters[1].start_damage])
+			was_phase = main.net.in_card_phase
 		if main != null and Engine.get_process_frames() % 600 == 0:
 			print("  t=%.0fs frame=%d card_phase=%s drafting=%s paused=%s picker=%s" % [(Time.get_ticks_msec() - t0) / 1000.0, main.frame,
 				main.net.in_card_phase, main.net.drafting, paused, main.net.picker != null])

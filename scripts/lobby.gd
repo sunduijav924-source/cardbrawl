@@ -263,7 +263,19 @@ func _close_upnp() -> void:
 
 
 ## Гэрийн сүлжээ ба VPN (Tailscale 100.x, Radmin 26.x/25.x) хаягууд. Docker зэрэг дотоод хаягийг нууна.
+## Виртуал сүлжээний карт (Docker, WSL/Hyper-V, VirtualBox, VMware): найз тэдгээрээр холбогдох боломжгүй тул код харуулахгүй.
+const VIRTUAL_IFACES := ["docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "vethernet"]
+
+
 static func _local_ip_list() -> Array:
-	var ips: Array = Array(IP.get_local_addresses()).filter(func(a): return a.count(".") == 3 and not a.begins_with("127."))
-	return ips.filter(func(a): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("100.") \
-		or a.begins_with("26.") or a.begins_with("25."))
+	var ips: Array = []
+	for iface in IP.get_local_interfaces():
+		var name := (str(iface.get("name", "")) + " " + str(iface.get("friendly", ""))).to_lower()
+		if VIRTUAL_IFACES.any(func(v): return name.begins_with(v) or name.contains(" " + v)):
+			continue
+		for a in iface.get("addresses", []):
+			# 192.168.x, 10.x, 172.16–31.x (зарим router, iPhone hotspot 172.20.10.x), VPN (Tailscale 100.x, Radmin 26.x / 25.x)
+			if a.count(".") == 3 and not a.begins_with("127.") and (is_private_ip(a) or a.begins_with("26.") or a.begins_with("25.")) \
+					and not ips.has(a):
+				ips.append(a)
+	return ips
