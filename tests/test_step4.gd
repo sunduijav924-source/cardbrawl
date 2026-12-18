@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Cards := preload("res://scripts/cards.gd")
+
 var fails := 0
 
 
@@ -134,6 +136,60 @@ func _run() -> void:
 	p2.state = 0
 	var w: Array = main.ai.think(p2, p1, main.MAIN_PLATFORM, 0.016)
 	check(w.has("jump") and w.has("special"), "no jumps left: AI picks up special (%s)" % str(w))
+
+	# 4. Агаарт хажуугийн чадвар (A/D + тусгай): үсрэлтийн дараах комбо, тайз руу буцах давхилт
+	var ai = main.ai
+	ai.difficulty = 1.0
+	ai.rng.seed = 7
+	var air_ready := func(f, card_id: String) -> void:
+		f.set_slot(1, Cards.card(card_id))
+		f.slot_cd = [0.0, 0.0, 0.0]
+		f.air_side_used = false
+		f.grounded = false
+		f.state = 0
+		f.velocity = Vector2.ZERO
+	p1.global_position = Vector2(700, 480)
+	p2.global_position = Vector2(600, 430)
+	air_ready.call(p2, "snake")
+	var combo: Array = []
+	for i in 20:
+		ai.cooldown = 0.0
+		combo = ai.think(p2, p1, main.MAIN_PLATFORM, 0.016)
+		if combo.has("special"):
+			break
+	check(combo.has("special") and combo.has("right") and not combo.has("jump"), "AI air combo: A/D + special toward the opponent, no jump (%s)" % str(combo))
+	p2.air_side_used = true
+	var again := false
+	for i in 20:
+		ai.cooldown = 0.0
+		var w2: Array = ai.think(p2, p1, main.MAIN_PLATFORM, 0.016)
+		again = again or (w2.has("special") and not w2.has("jump"))
+	check(not again, "AI does not repeat the air side card in the same air time")
+	# Тайз руу буцах: үсрэлт, дээш нүүдэл дууссан, тайзны түвшинд → хажуугийн чадвараар тайз руу
+	var plat2: Rect2 = main.MAIN_PLATFORM
+	p2.global_position = Vector2(plat2.position.x - 150.0, plat2.position.y - 40.0)
+	air_ready.call(p2, "bull")
+	p2.velocity = Vector2(0, 100)
+	p2.jumps_left = 0
+	p2.air_up_used = true
+	var dash: Array = ai.think(p2, p1, plat2, 0.016)
+	check(dash == ["right", "special"], "AI recovery: dashes back with the side card (%s)" % str(dash))
+	air_ready.call(p2, "bear")
+	p2.jumps_left = 0
+	p2.air_up_used = true
+	dash = ai.think(p2, p1, plat2, 0.016)
+	check(not dash.has("special"), "AI recovery: no charge card (it would just fall) (%s)" % str(dash))
+	# Жинхэнэ физикээр: AI-ийн товч дамжиж Бух агаарт давхина
+	p2.global_position = Vector2(plat2.position.x - 150.0, plat2.position.y - 40.0)
+	air_ready.call(p2, "bull")
+	p2.jumps_left = 0
+	p2.air_up_used = true
+	var x0: float = p2.global_position.x
+	var used := false
+	for i in 20:
+		await physics_frame
+		used = used or p2.attack_name == "special_side"
+	check(used and p2.global_position.x > x0 + 40.0, "AI really uses the side card in the air (moved %.0f px)" % (p2.global_position.x - x0))
 
 	print("FAILS: %d" % fails)
 	quit(fails)

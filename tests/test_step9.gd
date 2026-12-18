@@ -238,6 +238,9 @@ func _run() -> void:
 		check(not paused and f0.state != 4 and f0.stocks == 98, "training: after the card screen the fighter respawns")
 		check(is_equal_approx(f0.damage, f0.start_damage) and is_equal_approx(f1.damage, f1.start_damage),
 			"after a KO both sides restart from their card totals (P1 %.0f/%d, survivor P2 %.0f/%d)" % [f0.damage, f0.start_damage, f1.damage, f1.start_damage])
+		f1.damage = 70.0
+		main.new_round([])
+		check(is_equal_approx(f1.damage, 70.0), "a new round with nobody fallen changes nothing (%.0f)" % f1.damage)
 	main.queue_free()
 	Game.mode = Game.Mode.VERSUS_AI
 	await process_frame
