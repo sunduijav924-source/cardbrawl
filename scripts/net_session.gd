@@ -239,8 +239,7 @@ func _card_phase() -> void:
 		picker.confirm_local_now()
 	await picker.finished
 	picker = null
-	for o in losers:
-		o.respawn(main.SPAWNS[o.player_id - 1] + Vector2(0, -120))
+	main.new_round(losers)
 	in_card_phase = false
 
 

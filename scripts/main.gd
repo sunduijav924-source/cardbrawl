@@ -418,8 +418,7 @@ func _handle_events() -> void:
 	elif card_phase_due and not game_over:
 		card_phase_due = false
 		if auto_respawn:
-			for o in fighters.filter(func(o): return o.state == FighterScript.State.DEAD):
-				o.respawn(SPAWNS[o.player_id - 1] + Vector2(0, -120))
+			new_round(fighters.filter(func(o): return o.state == FighterScript.State.DEAD))
 		else:
 			_card_phase()
 
@@ -754,8 +753,19 @@ func _card_phase() -> void:
 	picker.start(fighters, losers, rng, 1 if ai else -1)
 	await picker.finished
 	get_tree().paused = false
+	new_round(losers)
+
+
+## Хэн нэг нь унасны дараа (хөзрийн үеийн дараа): амь алдсан тал дахин төрж, ХОЁР талын хувь хоёулаа хөзрөөр
+## шинээр тооцогдоно (start_damage = өөрийн хөзрийн нийт хувь). Амьд үлдсэн талын хуримтлагдсан хувь ч тэглэгдэнэ.
+## Онлайнд net_session.gd мөн үүнийг дуудна (хоёр компьютер ижил тооцно).
+func new_round(losers: Array) -> void:
 	for o in losers:
 		o.respawn(SPAWNS[o.player_id - 1] + Vector2(0, -120))
+	for f in fighters:
+		f.damage = f.start_damage
+		f.poison_time = 0.0
+		f.poison_acc = 0.0
 
 
 func _end_game() -> void:

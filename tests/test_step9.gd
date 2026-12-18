@@ -214,6 +214,8 @@ func _run() -> void:
 		if not paused:
 			break
 	var f0 = main.fighters[0]
+	var f1 = main.fighters[1]
+	f1.damage = 87.0
 	f0.invuln = 0.0
 	f0.global_position = Vector2(-1000, 300)
 	var kg = null
@@ -234,6 +236,8 @@ func _run() -> void:
 			if not paused:
 				break
 		check(not paused and f0.state != 4 and f0.stocks == 98, "training: after the card screen the fighter respawns")
+		check(is_equal_approx(f0.damage, f0.start_damage) and is_equal_approx(f1.damage, f1.start_damage),
+			"after a KO both sides restart from their card totals (P1 %.0f/%d, survivor P2 %.0f/%d)" % [f0.damage, f0.start_damage, f1.damage, f1.start_damage])
 	main.queue_free()
 	Game.mode = Game.Mode.VERSUS_AI
 	await process_frame
