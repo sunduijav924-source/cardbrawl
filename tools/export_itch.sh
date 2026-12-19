@@ -6,6 +6,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 OUT=builds/itch
+if grep -q 'const SIGNAL_URL := ""' scripts/game.gd; then
+	echo "!! Game.SIGNAL_URL хоосон: вэб хувилбарт онлайн ажиллахгүй (README → «Вэб дээр»)"
+fi
 rm -rf builds/web builds/windows builds/linux "$OUT"
 mkdir -p builds/web builds/windows builds/linux "$OUT"
 touch builds/.gdignore  # builds/ доторх файлыг Godot import хийхгүй

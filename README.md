@@ -58,7 +58,8 @@ Controller: эхний controller = P1, хоёр дахь = P2 (A үсрэх, X/
 - `scripts/game.gd`: сонгосон горим (`Game.mode`, `Game.run`).
 - `scripts/run.gd`: Roguelike run (шатууд, хөзрийн шилжилт, шагнал, босс).
 - `scripts/run_reward.gd`: тулааны дараах шагналын дэлгэц.
-- `scripts/net_session.gd`: rollback netcode. `scripts/net_transport.gd`: ENet ба тестийн Loopback дамжуулагч. `scripts/lobby.gd`: онлайн холболтын дэлгэц.
+- `scripts/net_session.gd`: rollback netcode. `scripts/net_transport.gd`: ENet, WebRTC ба тестийн Loopback дамжуулагч. `scripts/lobby.gd`: онлайн холболтын дэлгэц. `scripts/net_rtc.gd`: вэб хөтөч хоорондын WebRTC холболт.
+- `server/signal/`: вэб онлайны танилцуулагч сервер (Cloudflare Worker).
 
 - `scripts/fighter.gd`: тулаанч. Бүх цохилт `moves` толь (Dictionary)-д тодорхойлогдсон. Сувагт тавьсан хөзөр `special_neutral/side/up`-ийг бичнэ.
 - `data/cards.json`: хөзөр, sigil, тусгай нүүдлийн өгөгдөл (зардал, damage, хугацаа, хэмжээ).
@@ -201,6 +202,37 @@ python3 tools/slice_atlas.py "assets/CardBrawl-ын Пиксел Урлагий�
 
 ## Онлайн
 
+### Вэб дээр (itch.io): VPN, порт нээх хэрэггүй
+
+Хоёр тоглогч itch.io-ийн хуудсыг нээгээд: нэг нь **Онлайн → Тоглоом үүсгэх** (6 тэмдэгт өрөөний код гарна), нөгөө нь
+**Онлайн → Нэгдэх** → кодоо оруулна. Хөтөчүүд WebRTC-ээр шууд (peer-to-peer) холбогдоно.
+
+- **Танилцуулагч сервер** (`server/signal/`, Cloudflare Worker + Durable Object): өрөөний кодоор хоёр хөтчийг олж,
+  холболтын мэдээлэл (offer/answer, ICE)-ийг дамжуулаад л салдаг. Тоглолтын өгөгдөл энэ серверээр явахгүй.
+  Хаяг нь `Game.SIGNAL_URL` (`scripts/game.gd`). Туршихад хөтчийн хаягт `?signal=ws://127.0.0.1:8787` нэмж болно.
+- **STUN** (`stun.cloudflare.com`, `stun.l.google.com`): тоглогч бүр гадаад хаягаа олоход. TURN (дамжуулагч) байхгүй тул
+  хоёр тал хоёулаа хатуу NAT-тай (зарим гар утасны интернэт, оффисын сүлжээ) бол холбогдохгүй байж магадгүй — дэлгэц
+  «Шууд холбогдож чадсангүй» гэж хэлнэ.
+- Хөтөч далд (өөр tab руу шилжсэн) tab-ыг удаашруулдаг тул тэр хооронд өрсөлдөгчийн тоглоом түр зогсоно. Godot-ийн вэб
+  хувилбар хүлээн авах буфер дүүрэхэд найдвартай сувгийн пакетыг ч хаядаг тул `net_transport.gd`-ийн `WebRTC` нь
+  найдвартай мессежийг дугаарлаж, ack ирэх хүртэл дахин илгээнэ.
+- Онлайн зөвхөн вэб хувилбарт WebRTC-ээр. Godot-оор шууд ажиллуулсан хувилбар хуучнаараа ENet (доорх LAN / интернэт код).
+
+**Серверийг байршуулах (нэг удаа):**
+
+```bash
+cd server/signal && npm install && npx wrangler login
+```
+
+```bash
+cd server/signal && npx wrangler deploy
+```
+
+Гарсан хаягийг (`https://cardbrawl-signal.<нэр>.workers.dev`) `wss://` болгож `Game.SIGNAL_URL`-д бичээд вэб хувилбарыг дахин гаргана.
+Локал туршилт: `npx wrangler dev` (порт 8787), `builds/web`-ийг `python3 -m http.server`-ээр нээгээд `?signal=ws://127.0.0.1:8787`.
+
+### Godot-оор (татаж авсан хувилбар)
+
 - Хоёулаа **яг ижил хувилбар** ажиллуулна (`Game.VERSION` ба `data/cards.json` таарахгүй бол холбогдохгүй).
 ### Найзтайгаа интернэтээр (өөр өөр компьютер)
 
@@ -276,7 +308,7 @@ python3 tools/run_parallel.py 8 12 1 1.0
 
 ## Дараагийн алхам
 
-1. Онлайн: хоёр өөр компьютер дээр турших, тоглогч хайх / relay сервер, дахин холбогдох.
+1. Онлайн: хоёр өөр сүлжээн дэх хөтөч хооронд турших, TURN сервер (хатуу NAT-д), тоглогч хайх, дахин холбогдох.
 
 ## itch.io-д гаргах
 
@@ -287,5 +319,5 @@ tools/export_itch.sh
 `builds/itch/`-д `CardBrawl-web.zip` (хөтөч), `CardBrawl-windows.zip`, `CardBrawl-linux.zip` гарна (Windows/Linux-д Godot 4.7.2-ын export template хэрэгтэй: Editor → Manage Export Templates).
 
 - **Web:** itch.io-ийн хуудсанд «Kind of project: HTML» сонгоод `CardBrawl-web.zip`-ийг оруулж «This file will be played in the browser» гэж тэмдэглэнэ. Viewport: 1280 × 720, «Fullscreen button» асаана. Threads-гүй хувилбар тул «SharedArrayBuffer support» хэрэггүй.
-- Хөтөч дээр ENet/UPnP ажиллахгүй тул цэсэнд «Онлайн», «Гарах» нуугдана (`OS.has_feature("web")`). Онлайн тоглоом зөвхөн татаж авах хувилбарт.
+- Хөтөч дээр онлайн нь WebRTC-ээр (дээрх «Вэб дээр»), «Гарах» нуугдана (`OS.has_feature("web")`). Гаргахаас өмнө `Game.SIGNAL_URL` бөглөгдсөн байх ёстой.
 - Тохиргоо, аяллын явц хөтөчийн IndexedDB-д (`user://`) хадгалагдана.

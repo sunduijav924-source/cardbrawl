@@ -32,6 +32,20 @@ static var net = null
 ## Онлайнд хоёр тал ижил хувилбар байх ёстой (өөр бол төлөв зөрнө).
 const VERSION := "0.2"
 const DEFAULT_PORT := 7777
+## Вэб онлайны танилцуулагч (server/signal, Cloudflare Worker). Хоосон бол вэб онлайн ажиллахгүй.
+## Туршихад: хөтчийн хаягт ?signal=ws://127.0.0.1:8787, эсвэл `godot ... -- --signal=ws://...`.
+const SIGNAL_URL := "wss://cardbrawl-signal.cardbrawl-signal.workers.dev"
+
+
+static func signal_url() -> String:
+	if OS.has_feature("web"):
+		var q = JavaScriptBridge.eval("new URLSearchParams(location.search).get('signal') || ''")
+		if typeof(q) == TYPE_STRING and q != "":
+			return q
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--signal="):
+			return a.trim_prefix("--signal=")
+	return SIGNAL_URL
 ## Тохиргоо, явц хадгалах файл (тест өөр файл ашиглана).
 static var settings_path := "user://cardbrawl.cfg"
 

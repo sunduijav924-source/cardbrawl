@@ -81,14 +81,11 @@ func _show_page(name: String) -> void:
 	match name:
 		"main":
 			first = _button(buttons, "Тоглох", _on_start)
-			# Хөтөч (itch.io) дээр ENet/UPnP ажиллахгүй, цонх хаах ч боломжгүй тул онлайн ба «Гарах» нуугдана
-			if not OS.has_feature("web"):
-				_button(buttons, "Онлайн", _show_page.bind("online"))
+			# Хөтөч (itch.io) дээр онлайн нь WebRTC-ээр (lobby.gd), цонх хаах боломжгүй тул «Гарах» нуугдана
+			_button(buttons, "Онлайн", _show_page.bind("online"))
 			_button(buttons, "Удирдлага", _open_panel.bind(ControlsHelp))
 			_button(buttons, "Тохиргоо", _open_settings)
-			if OS.has_feature("web"):
-				_label(buttons, "Онлайн тоглоом: татаж авах хувилбарт (Windows / Linux)")
-			else:
+			if not OS.has_feature("web"):
 				_button(buttons, "Гарах", get_tree().quit)
 		"name":
 			_label(buttons, "Таны нэр?")

@@ -4,12 +4,14 @@ extends VBoxContainer
 ## Router UPnP зөвшөөрөхгүй эсвэл CGNAT бол VPN (Tailscale, Radmin VPN)-ий хаягийн код ашиглана.
 ## Холбогдсоны дараа: Join → ["hello", хувилбар, өгөгдлийн hash], Host → ["start", seed] эсвэл ["reject", шалтгаан].
 ## Хоёр тал ижил seed-ээр main.tscn-г ONLINE горимд эхлүүлнэ (Host = P1, Join = P2).
+## Вэб хөтөч дээр ENet ажиллахгүй тул WebRTC (net_rtc.gd): 6 тэмдэгт өрөөний код, танилцуулагч сервер (Game.signal_url()).
 
 signal closed
 
 const PixelFont := preload("res://scripts/pixel_font.gd")
 const Game := preload("res://scripts/game.gd")
 const Transport := preload("res://scripts/net_transport.gd")
+const NetRtc := preload("res://scripts/net_rtc.gd")
 
 var peer: ENetMultiplayerPeer
 var hosting := false
@@ -25,6 +27,20 @@ const CODE_CHARS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const UPNP_LEASE := 7200
 ## false бол router-т UPnP-ээр порт нээх оролдлого хийхгүй (дотоод сүлжээний туршилт: tests/diag_lan.gd).
 static var use_upnp := true
+## Вэб онлайн (WebRTC): танилцуулагч, холбогдсоны дараах дамжуулагч, өрөөний код.
+var rtc: NetRtc
+var link
+var room := ""
+## Вэб онлайны өрөөний код томоор (найздаа хэлэх, бичихэд амар).
+var code_label: Label
+## Өрсөлдөгч орж ирээд шууд холболт тогтоох хүлээлт (секунд); хэтэрвэл холбогдож чадсангүй гэнэ.
+var rtc_wait := 0.0
+const RTC_TIMEOUT := 25.0
+const ROOM_LEN := 6
+
+
+static func web_online() -> bool:
+	return OS.has_feature("web")
 
 
 func setup(host: bool) -> void:
@@ -38,11 +54,18 @@ func setup(host: bool) -> void:
 	if not host:
 		ip_edit = LineEdit.new()
 		ip_edit.text = ""
-		ip_edit.placeholder_text = "Өрөөний код (жишээ K7QM-2XPA) эсвэл IP"
+		ip_edit.placeholder_text = "Өрөөний код (6 тэмдэгт)" if web_online() else "Өрөөний код (жишээ K7QM-2XPA) эсвэл IP"
 		ip_edit.custom_minimum_size = Vector2(360, 44)
 		ip_edit.add_theme_font_size_override("font_size", PixelFont.SMALL)
+		ip_edit.text_submitted.connect(func(_t): if not connect_button.disabled: _join())
 		add_child(ip_edit)
 		connect_button = _button("Холбогдох", _join)
+	code_label = Label.new()
+	code_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_label.add_theme_font_size_override("font_size", PixelFont.LARGE)
+	code_label.add_theme_color_override("font_color", Color("ffd27f"))
+	code_label.visible = false
+	add_child(code_label)
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -53,7 +76,8 @@ func setup(host: bool) -> void:
 		_host()
 	else:
 		ip_edit.grab_focus()
-		status.text = "Найзынхаа илгээсэн өрөөний кодыг (эсвэл IP-г) оруулна уу."
+		status.text = "Найзынхаа илгээсэн өрөөний кодыг оруулна уу." if web_online() \
+			else "Найзынхаа илгээсэн өрөөний кодыг (эсвэл IP-г) оруулна уу."
 
 
 func _button(text: String, action: Callable) -> Button:
@@ -67,6 +91,9 @@ func _button(text: String, action: Callable) -> Button:
 
 
 func _host() -> void:
+	if web_online():
+		_rtc_start(_new_room())
+		return
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_server(Game.DEFAULT_PORT, 1)
 	if err != OK:
@@ -175,6 +202,13 @@ static func is_private_ip(ip: String) -> bool:
 
 
 func _join() -> void:
+	if web_online():
+		var code := ip_edit.text.strip_edges().to_upper().replace("-", "").replace(" ", "")
+		if code.length() != ROOM_LEN or not _code_ok(code):
+			status.text = "Код буруу байна. Найзынхаа дэлгэц дээрх 6 тэмдэгтийг оруулна уу."
+			return
+		_rtc_start(code)
+		return
 	var target := decode_code(ip_edit.text)
 	if target.is_empty():
 		status.text = "Код буруу байна. Жишээ: K7QM-2XPA (эсвэл 192.168.1.5 гэх мэт IP)."
@@ -191,7 +225,10 @@ func _join() -> void:
 	peer.peer_connected.connect(func(_id): _send(["hello", Game.VERSION, _data_hash()]))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if rtc != null:
+		_poll_rtc(delta)
+		return
 	if peer == null:
 		return
 	peer.poll()
@@ -201,27 +238,128 @@ func _process(_delta: float) -> void:
 		connect_button.disabled = false
 		return
 	while peer != null and peer.get_available_packet_count() > 0:
-		var msg = bytes_to_var(peer.get_packet())
-		if typeof(msg) != TYPE_ARRAY or msg.is_empty():
-			continue
-		match msg[0]:
-			"hello":
-				if not hosting:
-					continue
-				if msg[1] != Game.VERSION or msg[2] != _data_hash():
-					_send(["reject", "Хувилбар зөрүүтэй (host %s, та %s). Хоёулаа ижил хувилбар ашиглана уу." % [Game.VERSION, msg[1]]])
-					status.text = "Өрсөлдөгч өөр хувилбартай байна."
-					continue
-				var seed_value := randi()
-				_send(["start", seed_value])
-				_start(0, seed_value)
-			"start":
+		_handle(bytes_to_var(peer.get_packet()))
+
+
+## Мэндчилгээ: Join → hello, Host → start / reject (ENet ба WebRTC адил).
+func _handle(msg) -> void:
+	if typeof(msg) != TYPE_ARRAY or msg.is_empty():
+		return
+	match msg[0]:
+		"hello":
+			if not hosting or msg.size() < 3:
+				return
+			if msg[1] != Game.VERSION or msg[2] != _data_hash():
+				_send(["reject", "Хувилбар зөрүүтэй (host %s, та %s). Хоёулаа ижил хувилбар ашиглана уу." % [Game.VERSION, msg[1]]])
+				status.text = "Өрсөлдөгч өөр хувилбартай байна."
+				return
+			var seed_value := randi()
+			_send(["start", seed_value])
+			_start(0, seed_value)
+		"start":
+			if not hosting and msg.size() >= 2:
 				_start(1, int(msg[1]))
-			"reject":
-				status.text = str(msg[1])
+		"reject":
+			status.text = str(msg[1])
+
+
+func _new_room() -> String:
+	var out := ""
+	for i in ROOM_LEN:
+		out += CODE_CHARS[randi() % CODE_CHARS.length()]
+	return out
+
+
+static func _code_ok(code: String) -> bool:
+	for ch in code:
+		if CODE_CHARS.find(ch) < 0:
+			return false
+	return true
+
+
+func _rtc_start(code: String) -> void:
+	var url := Game.signal_url()
+	if url == "":
+		status.text = "Онлайн сервер тохируулагдаагүй байна (Game.SIGNAL_URL)."
+		return
+	room = code
+	rtc = NetRtc.new()
+	rtc_wait = 0.0
+	if rtc.start(url, room, hosting) != OK:
+		rtc = null
+		status.text = "Онлайн серверт холбогдож чадсангүй."
+		return
+	if connect_button != null:
+		connect_button.disabled = true
+	status.text = "Онлайн серверт холбогдож байна..."
+
+
+func _poll_rtc(delta: float) -> void:
+	rtc.poll()
+	if link != null:
+		for data in link.poll():
+			_handle(bytes_to_var(data))
+		if link != null and not link.is_connected_to_peer():
+			_rtc_fail("Өрсөлдөгчтэй холболт тасарлаа.")
+		return
+	if rtc.error == "taken" and hosting:
+		# Санамсаргүй код давхацсан: шинэ код
+		rtc.close()
+		_rtc_start(_new_room())
+		return
+	if rtc.error != "":
+		_rtc_fail(_rtc_error_text(rtc.error))
+		return
+	if rtc.is_open():
+		link = rtc.take_transport()
+		status.text = "Холбогдлоо! Тоглоом эхэлж байна..."
+		if not hosting:
+			_send(["hello", Game.VERSION, _data_hash()])
+		return
+	if rtc.peer_seen:
+		rtc_wait += delta
+		if rtc_wait > RTC_TIMEOUT:
+			_rtc_fail(_rtc_error_text("failed"))
+			return
+		status.text = "Өрсөлдөгчтэй шууд холбогдож байна..."
+	else:
+		rtc_wait = 0.0
+		if rtc.signal_ready:
+			code_label.text = room
+			code_label.visible = hosting
+			status.text = "Энэ өрөөний кодыг найздаа илгээ. Найз тань «Онлайн → Нэгдэх» дээр оруулна.\n\nӨрсөлдөгчийг хүлээж байна..." \
+				if hosting else "Өрөө хайж байна..."
+
+
+func _rtc_error_text(code: String) -> String:
+	match code:
+		"no_room":
+			return "Ийм өрөө олдсонгүй. Кодоо шалгана уу (найз тань «Тоглоом үүсгэх» дээр хүлээж байх ёстой)."
+		"full":
+			return "Энэ өрөөнд аль хэдийн 2 тоглогч байна."
+		"left":
+			return "Өрсөлдөгч гарчихлаа."
+		"failed":
+			return "Шууд холбогдож чадсангүй (сүлжээ тань хаалттай байж магадгүй). Өөр сүлжээгээр (жишээ нь гар утасны интернэт) дахин оролдоно уу."
+	return "Онлайн серверт холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу."
+
+
+func _rtc_fail(text: String) -> void:
+	if link != null:
+		link.close()
+		link = null
+	if rtc != null:
+		rtc.close()
+		rtc = null
+	status.text = text
+	if connect_button != null:
+		connect_button.disabled = false
 
 
 func _send(msg: Array) -> void:
+	if link != null:
+		link.send(var_to_bytes(msg), true)
+		return
 	peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE
 	peer.set_target_peer(MultiplayerPeer.TARGET_PEER_BROADCAST)
 	peer.put_packet(var_to_bytes(msg))
@@ -234,12 +372,23 @@ func _start(side: int, seed_value: int) -> void:
 		upnp_thread = null
 	Game.mode = Game.Mode.ONLINE
 	Game.run = null
-	Game.net = {"transport": Transport.ENet.new(peer), "side": side, "seed": seed_value}
+	var transport = link if link != null else Transport.ENet.new(peer)
+	if rtc != null:
+		rtc.close_signaling()
+	rtc = null
+	link = null
+	Game.net = {"transport": transport, "side": side, "seed": seed_value}
 	peer = null
 	get_tree().change_scene_to_file("res://main.tscn")
 
 
 func _cancel() -> void:
+	if link != null:
+		link.close()
+		link = null
+	if rtc != null:
+		rtc.close()
+		rtc = null
 	if peer != null:
 		peer.close()
 		peer = null
