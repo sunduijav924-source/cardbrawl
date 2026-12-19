@@ -7,9 +7,13 @@
 |---|---|---|
 | `cover.png` | Cover image | 630×500 (itch.io-ийн санал болгосон, харьцаа 315:250) |
 | `screenshot_1_fight.png` … `screenshot_5_swap.png` | Screenshots | 1920×1080 (itch.io 3–5 зураг санал болгодог) |
+| `embed_bg.png` | Edit game → Embed options → **Background image** («Run game» товчны ард) | 1280×720 |
+| `banner.png` | Edit theme → **Banner** (гарчгийн оронд, тунгалаг) | 960×200 |
+| `page_bg.png` | Edit theme → **Background** | 1920×1080 |
 
 Зургийг дахин гаргах: тулааны агшингууд `tests/shot_store.gd`-ээр (AI vs AI, санамсаргүй тул зураг бүр өөр),
-cover-ийг тоглоомын `assets/`-аас Python (Pillow)-оор бүтээсэн.
+cover, embed, banner, арын зураг, тоглоомын ачааллын дэлгэц (`assets/splash.png`), icon (`assets/icon.png`) нь
+`python3 tools/make_itch_art.py`-ээр тоглоомын `assets/`-аас бүтээгдэнэ.
 
 ## Алхам
 
@@ -32,6 +36,32 @@ cover-ийг тоглоомын `assets/`-аас Python (Pillow)-оор бүтэ
 7. **Visibility & access:** шинэ хуудас анхнаасаа **Draft** (зөвхөн та харна). Туршиж үзээд **Public** болгоно.
    Найзуудад л харуулах бол **Restricted** сонгож болно.
 8. **Save** → **View page** дээр тоглоомыг ажиллуулж, хоёр өөр төхөөрөмжөөс **Онлайн → Тоглоом үүсгэх / Нэгдэх**-ийг шалгана.
+
+## Хуудсыг гоё болгох (Theme editor)
+
+Тоглоомын хуудсаа нээгээд дээд талын **Edit theme** дарна:
+
+1. **Layout:** «Screenshots» → **Sidebar** (тоглоомын цонхны хажууд зураг харагдана).
+2. **Banner:** `banner.png` оруулна (гарчгийн оронд «CardBrawl» зураг гарна). Banner align: Center.
+3. **Background:** `page_bg.png` оруулна. Repeat: No repeat, Position: Center (эсвэл Top), Size: Cover байвал түүнийг.
+4. **Өнгө** (тоглоомын шөнийн өнгө):
+   | Талбар | Өнгө |
+   |---|---|
+   | BG | `#120d26` |
+   | BG2 | `#1d1540` (BG2 Alpha ~90%) |
+   | Text | `#e8e4f4` |
+   | Link | `#ffd27f` |
+   | Buttons | `#e85a3c` |
+   | Headers font | `Press Start 2P` эсвэл `VT323` (пиксел фонт, байвал) |
+5. **Save**.
+
+Дараа нь **Edit game → Embed options**:
+- **Background image:** `embed_bg.png` — «Run game» товчны ард тоглоомын зураг харагдана (одоогийн саарал дэвсгэрийн оронд).
+- Viewport 1280 × 720, Fullscreen button асаалттай хэвээр.
+- Тоглоом ачаалах үед Godot-ийн лого биш CardBrawl-ийн ачааллын зураг гарна (`assets/splash.png`, шинэ zip-д орсон).
+
+Эцэст нь **Uploads**-д хуучин zip-ийг устгаад шинэ `builds/itch/CardBrawl-web.zip`-ийг оруулж
+«This file will be played in the browser»-ыг дахин тэмдэглэнэ.
 
 ## Short description
 
